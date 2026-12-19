@@ -1,0 +1,43 @@
+# Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+# Project-local Maven repository and wrapper home used by frictional-run.json
+.m2repo/
+.mvnhome/
+
+# Java
+*.class
+*.log
+hs_err_pid*
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+bin/
+out/
+
+# macOS
+.DS_Store
+._*
+
+# Secrets: only .env.example is tracked
+.env
+.env.*
+!.env.example
+
+# Private data never leaves this machine
+data/private/
+
+# Generated output and reports: keep only the placeholders
+output/*
+!output/.gitkeep
+reports/*
+!reports/.gitkeep
+!reports/README.md

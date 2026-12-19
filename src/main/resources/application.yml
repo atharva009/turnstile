@@ -1,0 +1,26 @@
+# Every value that differs between machines or is secret comes from the environment.
+# See .env.example for the full list of variables.
+spring:
+  application:
+    name: turnstile
+  datasource:
+    url: jdbc:postgresql://${TURNSTILE_DB_HOST}:${TURNSTILE_DB_PORT}/${TURNSTILE_DB_NAME}
+    username: ${TURNSTILE_DB_USER}
+    password: ${TURNSTILE_DB_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # The folder exists (kept by .gitkeep) but holds no migrations yet; fail if it goes missing.
+    fail-on-missing-locations: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+# turnstile.mode has no default on purpose. It is bound from the TURNSTILE_MODE
+# environment variable (Spring relaxed binding) and must be "test" or "live".
+turnstile:
+  stripe:
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET}
