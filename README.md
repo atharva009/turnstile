@@ -113,6 +113,17 @@ Stop the database with `docker compose down`.
    sh scripts/check-privacy.sh
    ```
 
+10. Derive the candidate lifecycle transition table from the committed fixtures and test it against every ordering of the captured flows (offline; no network, no Stripe account; can run anywhere):
+
+   ```sh
+   python3.12 scripts/lifecycle/derive_candidate.py --run-id <run_id>
+   python3.12 scripts/lifecycle/permute.py
+   python3.12 scripts/lifecycle/simulate.py --flow F3 --order arrival
+   python3.12 scripts/lifecycle/append_run_log.py --run-id <run_id>
+   ```
+
+   The table (`data/transitions/transitions.candidate.csv`) is a candidate for review, not the final table.
+
 ## How I validated it
 
 Not implemented yet.

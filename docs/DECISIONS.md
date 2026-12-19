@@ -44,3 +44,66 @@
 - Decision: Java 21, Spring Boot 3.5.16, PostgreSQL 16.16, on my laptop. Tests use embedded PostgreSQL (zonky), not Testcontainers.
 - Reason: the audit container has no Docker; tests must run offline as a non-root user.
 - Supersedes: free-tier cloud VM (design Q6/Q7); planned Testcontainers.
+
+## 2026-12-19: D9. Success events in either order (Step 21 audit, Q1)
+- Decision: "Keep the candidate: either event advances to `paid`, and the other is a `noop`. Both arrival orders were captured, and treating the second event for the same transition as a `noop` matches the existing no-op decision (#23) without forcing an artificial hold."
+- Option: TRANSITIONS-CANDIDATE.md Question 1, option A.
+- Supersedes: none.
+
+## 2026-12-19: D10. One coarse refunded state (Step 21 audit, Q2)
+- Decision: "Keep one coarse `refunded` state so `decide()` stays `(state, type)` instead of reading payload fields. That matches C5's `(purchase.current_state, event.type)` contract and avoids schema and interface churn. Record on `docs/turnstile.card.md` that full vs partial refund details stay in the payload for the order service to interpret."
+- Option: TRANSITIONS-CANDIDATE.md Question 2, option A.
+- Supersedes: none.
+
+## 2026-12-19: D11. charge.updated (Step 21 audit, Q3)
+- Decision (conditional answer): "Conditional on `SIMULATION.md`. Check that no `charge.updated` is left held in `created` or `payment_failed` at the end of any F2–F5 ordering (exhaustive), and report the held counts. I will confirm whether to keep `charge.updated` as a `noop` in `paid`/`refunded`/`disputed` after I see those counts."
+- Decision (confirmation): "C confirmed: keep charge.updated as a noop in paid, refunded and disputed only; no row in created or payment_failed. Reason: in F2 the charge.updated belongs to the successful charge, so delivering it as a noop in payment_failed would pass it to the order service ahead of the success event. Holding is correct, and the counts show 0 left held at the end in every ordering. Add to the card's known limitations: a decline with no retry (abandoned purchase) was not captured. If Stripe sends charge.updated for a failed charge, it would stay held in payment_failed and become "unplaceable: machine suspect" after H. Whether Stripe sends it is not determined from the capture."
+- Option: TRANSITIONS-CANDIDATE.md Question 3, option A.
+- Supersedes: none.
+
+## 2026-12-19: D12. The four refund events (Step 21 audit, Q4)
+- Decision: "Keep the candidate: `charge.refunded` advances to `refunded`, and `refund.created`, `refund.updated`, and `charge.refund.updated` are `noop` in `refunded`. Check in `SIMULATION.md` that when any of those three arrives before `charge.refunded`, it is held, re-pended on advance, and ends with `0` rows left held."
+- Option: TRANSITIONS-CANDIDATE.md Question 4, option A.
+- Supersedes: none.
+
+## 2026-12-19: D13. charge.dispute.funds_withdrawn (Step 21 audit, Q5)
+- Decision: "Keep as `noop` in `disputed` with no separate state, because there is no captured need for extra state-table surface for a secondary dispute step. Check in `SIMULATION.md` that if it arrives before `charge.dispute.created`, it is held, re-pended on advance, and ends with `0` rows left held."
+- Option: TRANSITIONS-CANDIDATE.md Question 5, option A.
+- Supersedes: none.
+
+## 2026-12-19: D14. Decline then retry (Step 21 audit, Q6)
+- Decision: "Keep the `payment_failed` state from F2 so failed attempts stay distinct from `created` and retries advance cleanly to `paid`. Check in `TRANSITIONS-CANDIDATE.md` that both orderings of `payment_intent.payment_failed` and `charge.failed` behave consistently."
+- Option: TRANSITIONS-CANDIDATE.md Question 6, option A.
+- Supersedes: none.
+
+## 2026-12-19: D15. The 11 inferred rows (Step 21 audit, Q7)
+- Decision: "G: keep all 11 rows. Rows 1–3: symmetric counterparts of observed F2 rows (either decline or success event can come first). Rows 6 and 9: already decided in D and C. Rows 7, 8, 10, 11: the second success event arriving after the purchase moved to refunded or disputed; without them those orderings strand an event. Rows 4–5: keep, with a card note: a noop is still delivered with state unchanged, so the order service can receive a decline from the failed attempt after the purchase is paid. The order service must treat noop deliveries as stale information, not as state changes (consistent with #11: business state belongs to the order service). Without these rows the late decline would be held forever and become a false "machine suspect"."
+- Card wording for the rows 4–5 note: "put G's note under the card's "Failure modes" as the contract-violation failure mode, worded as: if the order service treats a noop delivery (e.g. a decline from a failed attempt delivered after the purchase is paid) as a state change, it violates Turnstile's delivery contract and can mark a paid order as failed; noop deliveries are stale information."
+- Option: keep rows 1–11; cut none.
+- Supersedes: none.
+
+## 2026-12-19: D16. A second refund (Step 21 audit, Gap 1)
+- Decision: "Add inferred `noop` self-loop rows for `charge.refunded` and the other refund events arriving in `refunded` (`confidence=inferred`, `evidence="decision:D<n>"`), plus the synthetic test sequence and mutation check. Because B uses one coarse `refunded` state, a second refund should not trigger `unplaceable: machine suspect` with SQL-only recovery (D4)."
+- Option: add the refund self-loop rows that do not already exist. Only `(refunded, charge.refunded) → refunded, noop` was missing; it is added with `evidence=decision:D16`.
+- Supersedes: none.
+
+## 2026-12-19: D17. Refund and dispute together (Step 21 audit, Gap 2)
+- Decision: "Option (1) — record Gap 2 as a known limitation on `docs/turnstile.card.md`, stating the compound events (`charge.dispute.*` in `refunded`, and refund events in `disputed`), the `unplaceable: machine suspect` consequence after H, and the SQL recovery under D4."
+- Option: (1), known limitation on the card.
+- Supersedes: none.
+
+## 2026-12-19: D18. Validation-limits statement (Step 21 audit)
+- Decision (request): "Check every number in the proposed text against `SIMULATION.md` (`11 of 26`, `36` events, and the observed-only exhaustive pass counts: F1 `24/24`, F2 `150/720`, F3 `0/40320`, F4 `0/40320`, F5 `240/720`), confirm whether "the naive-baseline comparison (M4)" is accurate, show me the verified or corrected text, and wait for my approval."
+- Decision (approval): "J approved as corrected. Apply your Step 4 plan: permute.py computes the row counts (total, observed, inferred) and the observed-only exhaustive counts, and SIMULATION.md includes them, so every number in the statement is script-generated. After applying, check the final numbers against the statement; if any differs, update the statement from the generated values and tell me."
+- Option: the corrected statement as approved; generated by `scripts/lifecycle/permute.py` and `scripts/lifecycle/derive_candidate.py`.
+- Supersedes: none.
+
+## 2026-12-19: D19. `order service unreachable` reason after delivery
+- Decision: "Keep the `reason` as history when the row eventually reaches `delivered`. Because D2 dropped `ops_log`, that column is the only durable record that the event hit an outage; `status` and `delivered_at` separate recovered rows from still-pending ones, so `turnstile_record` (`WHERE reason IS NOT NULL`) tells the full story. Note on `docs/turnstile.card.md` that queries for currently stuck rows must filter `status <> 'delivered'`."
+- Option: keep the reason as history.
+- Supersedes: none; adds to D3.
+
+## 2026-12-19: D20. Fixture IDs
+- Decision: "Keep the fixture IDs and add an "Accepted items" section to `SANITIZE-REPORT.md` noting that the test-mode account segment is an object identifier, not a credential. First verify in `SANITIZE-REPORT.md` that no secret-shaped value slipped through."
+- Option: keep the IDs; add an "Accepted items" section.
+- Supersedes: none.

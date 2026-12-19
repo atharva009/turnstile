@@ -26,3 +26,10 @@
 - What was wrong: background jobs of a non-interactive bash start with SIGINT ignored, so the server kept running and the `wait` never returned; the run hung with only capture_server.py alive.
 - How it was caught: Atharva's manual process check (no `stripe listen`, no run_flows, no manifest, only capture_server.py alive).
 - Fix: job control (`set -m`) so background jobs get their own process group; SIGTERM to the process group; bounded waits (up to 10 s, then SIGKILL); a SIGTERM handler in capture_server.py for a clean shutdown.
+
+## 2026-12-18: M3a mutation test expected a covered row to be needed
+- Tool: Claude Code (Phase M3a, `scripts/lifecycle/test_lifecycle.py`)
+- What it produced: a mutation test asserting that deleting the row `(payment_failed, charge.succeeded) → paid, advance` alone would make the F2 permutation test fail.
+- What was wrong: the expectation was wrong. `(payment_failed, payment_intent.succeeded) → paid, advance` covers it: `charge.succeeded` is held and then delivered as a noop in `paid`, so F2 still passes with the row deleted (0 of 720 orderings fail).
+- How it was caught: by the tester itself; the mutation test failed because the permutation test reported 0 failures.
+- Fix: the test now asserts the pair behaviour (`test_retry_advances_are_twins_in_f2`): deleting `(payment_failed, charge.succeeded)` alone gives 0 failures in F2, and deleting it together with `(payment_failed, payment_intent.succeeded)` gives failures.

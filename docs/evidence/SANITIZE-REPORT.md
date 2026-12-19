@@ -26,3 +26,19 @@ python3.12 scripts/capture/sanitize.py --run-id 20261219-manual-1
 ## Kept unchanged by rule
 
 `id`, `type`, `created`, `api_version`, `livemode`, `data.object.id`, `data.object.payment_intent`, `data.object.metadata`, `data.object.status`, and every key containing `amount`.
+
+## Secret-shaped values in the written fixtures
+
+Scan of every JSON file under `data/fixtures/stripe` after writing:
+
+| Pattern | Matches |
+|---|---|
+| Stripe key `sk_`/`rk_`/`pk_` + `live_`/`test_` | 0 |
+| webhook secret `whsec_...` | 0 |
+| client secret pattern `_secret_...` | 0 |
+| email address | 0 |
+| `acct_` id | 0 |
+
+## Accepted items
+
+- Fixture ids are kept unchanged (decision D20). The test-mode account segment that appears inside object and event ids is an object identifier, not a credential.

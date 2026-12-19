@@ -43,6 +43,12 @@ python3.12 scripts/capture/sanitize.py --run-id <run_id>           # raw -> fixt
 python3.12 scripts/capture/extract_sequences.py --run-id <run_id>  # per-purchase order
 python3.12 scripts/capture/findings.py --run-id <run_id>           # counts and lists
 python3.12 scripts/capture/append_run_log.py --run-id <run_id>     # RUN_LOG.md entry
+
+# Candidate lifecycle table (offline, from the committed fixtures):
+python3.12 scripts/lifecycle/derive_candidate.py --run-id <run_id>   # table, states, explanation
+python3.12 scripts/lifecycle/simulate.py --flow F3 --order arrival  # one purchase, step by step
+python3.12 scripts/lifecycle/permute.py                              # E2 + exhaustive; exit 1 on failure
+python3.12 scripts/lifecycle/append_run_log.py --run-id <run_id>     # RUN_LOG.md entry
 ```
 
 Other commands: not written yet.
@@ -51,9 +57,17 @@ Other commands: not written yet.
 
 - `data/private/captures/<run_id>/` (gitignored): one JSON file per delivery (arrival number, UTC receive time, raw body in base64, the Stripe-Signature header with any whsec_ token redacted, sig_valid), `manifest.json`, `server.log`, `listen.log`, and `diag.txt` when a capture stops at the probe or preflight.
 - `data/fixtures/stripe/<flow>/<NNNN>.json`: sanitized event JSON, numbered by arrival; `data/fixtures/stripe/preflight/`, `manifest.json` and `sequences.json`.
-- `docs/evidence/SANITIZE-REPORT.md`, `docs/evidence/SEQUENCES.md`, `docs/evidence/FINDINGS.md`.
+- `docs/evidence/SANITIZE-REPORT.md` (replaced paths, a secret-shape scan of the written fixtures, and an Accepted items section, D20), `docs/evidence/SEQUENCES.md`, `docs/evidence/FINDINGS.md`.
 - One `RUN_LOG.md` entry per capture run.
+- `data/transitions/transitions.candidate.csv` (state_before,event_type,state_after,kind,evidence,confidence), `data/transitions/states.json`, `docs/evidence/TRANSITIONS-CANDIDATE.md`; candidate only, not the final table.
+- `docs/evidence/SIMULATION.md` and `data/transitions/simulation-summary.json`: permutation results (E2 and exhaustive), table row counts (observed, inferred, added by a decision), the observed-rows-only exhaustive results, and the validation-limits statement (D18); plus one `RUN_LOG.md` entry per simulation run.
+- Rows added by Step 21 audit decisions carry `confidence=inferred` and `evidence=decision:D<n>`; each has a synthetic (not captured) test in `scripts/lifecycle/test_lifecycle.py`.
 - Gateway outputs: not written yet.
+
+## Notes for the order service and operators
+
+- Full vs partial refund details stay in the payload for the order service to interpret: the lifecycle has one coarse `refunded` state. (D10)
+- The `order service unreachable` reason is kept as history when the row eventually reaches `delivered`. Queries for currently stuck rows must filter `status <> 'delivered'`. (D19)
 
 ## Failure modes
 
@@ -67,7 +81,15 @@ Not written yet.
 
 ### Contract violation
 
-Not written yet.
+If the order service treats a noop delivery (e.g. a decline from a failed attempt delivered after the purchase is paid) as a state change, it violates Turnstile's delivery contract and can mark a paid order as failed; noop deliveries are stale information. (D15)
+
+### Known limitation: decline with no retry (abandoned purchase)
+
+A decline with no retry (abandoned purchase) was not captured. If Stripe sends `charge.updated` for a failed charge, it would stay held in `payment_failed` and become "unplaceable: machine suspect" after H. Whether Stripe sends it is not determined from the capture. (D11)
+
+### Known limitation: refund and dispute together
+
+The transition table has no rows for compound refund-and-dispute events: `charge.dispute.*` arriving in `refunded`, and refund events arriving in `disputed`. Such an event stays held and becomes "unplaceable: machine suspect" after H. Recovery is the documented SQL re-queue under D4, after correcting the transition table. (D17)
 
 ### Missing or invalid configuration
 

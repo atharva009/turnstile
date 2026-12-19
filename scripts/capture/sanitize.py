@@ -159,6 +159,28 @@ def protected_fields_unchanged(original, sanitized):
     return diffs
 
 
+SECRET_SHAPES = (
+    ("Stripe key `sk_`/`rk_`/`pk_` + `live_`/`test_`", re.compile(r"(sk|rk|pk)_(live|test)_[A-Za-z0-9]+")),
+    ("webhook secret `whsec_...`", re.compile(r"whsec_[A-Za-z0-9]+")),
+    ("client secret pattern `_secret_...`", re.compile(r"_secret_[A-Za-z0-9]+")),
+    ("email address", EMAIL_IN_TEXT),
+    ("`acct_` id", ACCT),
+)
+
+
+def scan_fixtures(fixtures_dir):
+    """[(label, match count)] over every JSON file under fixtures_dir."""
+    counts = collections.Counter()
+    for dirpath, _, names in os.walk(fixtures_dir):
+        for name in names:
+            if name.endswith(".json"):
+                with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
+                    text = fh.read()
+                for label, rx in SECRET_SHAPES:
+                    counts[label] += len(rx.findall(text))
+    return [(label, counts[label]) for label, _ in SECRET_SHAPES]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Sanitize one capture run into fixtures.")
     parser.add_argument("--run-id", required=True)
@@ -262,6 +284,25 @@ def main(argv=None):
         "`id`, `type`, `created`, `api_version`, `livemode`, `data.object.id`, "
         "`data.object.payment_intent`, `data.object.metadata`, `data.object.status`, "
         "and every key containing `amount`.",
+        "",
+    ]
+    scan = scan_fixtures(args.fixtures_dir)
+    lines += [
+        "## Secret-shaped values in the written fixtures",
+        "",
+        "Scan of every JSON file under `%s` after writing:" % args.fixtures_dir,
+        "",
+        "| Pattern | Matches |",
+        "|---|---|",
+    ]
+    for label, n in scan:
+        lines.append("| %s | %d |" % (label, n))
+    lines += [
+        "",
+        "## Accepted items",
+        "",
+        "- Fixture ids are kept unchanged (decision D20). The test-mode account segment that appears inside "
+        "object and event ids is an object identifier, not a credential.",
         "",
     ]
     os.makedirs(os.path.dirname(args.report), exist_ok=True)
