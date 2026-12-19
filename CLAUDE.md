@@ -70,7 +70,7 @@ Not written yet.
 
 ## Logging rules
 
-Not written yet.
+- In FRICTIONAL.md, name only tools that actually contributed to the work an entry describes.
 
 ## Stop conditions
 
