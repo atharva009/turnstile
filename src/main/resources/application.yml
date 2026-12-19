@@ -28,3 +28,33 @@ turnstile:
   scope:
     tag-key: turnstile_scope
     tag-value: one_time
+  # C4 worker, C5 H sweeper, C7 forwarder (Phase M4). Validated at startup
+  # (WorkerProperties). The worker is on unless TURNSTILE_WORKER_ENABLED=false;
+  # when on, TURNSTILE_ORDER_SERVICE_URL and TURNSTILE_DELIVERY_SECRET are required.
+  worker:
+    enabled: ${TURNSTILE_WORKER_ENABLED:true}
+    # R. Placeholder: the design derives R from the stub's saturation rate
+    # (DESIGN-CONTEXT section 9); that measurement has not been made.
+    rate-per-second: 20
+    # D25: the worker paces at rate-margin x R, so that variable claim and HTTP latency
+    # does not push more than R arrivals into a 1-second window at the order service.
+    rate-margin: 0.9
+    # T. Placeholder; no numeric value is specified in the design.
+    delivery-timeout: 2s
+    # L. Left unset: defaults to 10 x T. Startup fails unless L > T + commit-budget.
+    # lease: 20s
+    commit-budget: 2s
+    threads: 4
+    poll-interval: 100ms
+    # D3: 5 s x 2^attempt, +/- 20% jitter, capped at 5 min.
+    backoff:
+      base: 5s
+      max: 5m
+      jitter: 0.2
+    # D3: at attempt >= 8 set reason 'order service unreachable' (the row stays pending).
+    unreachable-after-attempts: 8
+    # H and the sweeper interval (DESIGN-CONTEXT section 7).
+    hold-timeout: 1h
+    sweeper-interval: 60s
+    order-service-url: ${TURNSTILE_ORDER_SERVICE_URL:}
+    delivery-secret: ${TURNSTILE_DELIVERY_SECRET:}

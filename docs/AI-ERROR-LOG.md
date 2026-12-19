@@ -11,7 +11,7 @@
 - Tool: Gru (Boondoggle Score, Step 34 prompt). Not executed code.
 - What it produced: a claim query ordering purchases by oldest pending row, with no filter on the head row being due.
 - What was wrong: a purchase whose head row is in backoff is re-selected on every poll, so the worker keeps picking that purchase and starves the rest for up to ~15 minutes.
-- How it was caught: flagged during design review with Claude on 2026-12-18. Not yet confirmed by a test; to be confirmed in M4.
+- How it was caught: flagged during design review with Claude on 2026-12-18. Confirmed in M4 (2026-12-19) by `WorkerClaimTest.purchaseBIsDeliveredWhileAsHeadIsInBackoff` (one worker thread; purchase A's head row in backoff for an hour, purchase B due): with the D7 query, B was delivered after 20 ms and A was never claimed; with the due filter deleted (mutation M2 in `scripts/mutation/run_mutations.sh`, which restores the Step 34 query), B was not delivered within the 3,000 ms bound and the test failed ("B delivered false after 3004 ms"). With several worker threads the stall shows only some of the time, because SKIP LOCKED lets another thread pass the locked purchase; the test uses one thread so the result does not depend on timing.
 - Fix: D7.
 ## 2026-12-18: Stripe listener started without an event selection
 - Tool: Claude Code (Phase 1, capture run 20261219T022030Z)
@@ -33,3 +33,32 @@
 - What was wrong: the expectation was wrong. `(payment_failed, payment_intent.succeeded) → paid, advance` covers it: `charge.succeeded` is held and then delivered as a noop in `paid`, so F2 still passes with the row deleted (0 of 720 orderings fail).
 - How it was caught: by the tester itself; the mutation test failed because the permutation test reported 0 failures.
 - Fix: the test now asserts the pair behaviour (`test_retry_advances_are_twins_in_f2`): deleting `(payment_failed, charge.succeeded)` alone gives 0 failures in F2, and deleting it together with `(payment_failed, payment_intent.succeeded)` gives failures.
+
+## 2026-12-19: Test cleanup with TRUNCATE deadlocked against the running worker
+- Tool: Claude Code (Phase M4, `src/test/java/.../worker/WorkerTestBase.java`)
+- What it produced: a per-ordering database cleanup with `TRUNCATE event_queue, purchases`, copied from the ingest tests, in tests where the worker threads keep polling with the claim query.
+- What was wrong: TRUNCATE takes table locks in an order that can conflict with the claim query's row lock on `purchases` and its read of `event_queue`; PostgreSQL reported "deadlock detected" in the E2 end-to-end test. Test harness only, not shipped code.
+- How it was caught: `EndToEndTest.e2SampledOrderingsEndToEnd` errored on its first run.
+- Fix: the worker tests clean with `DELETE FROM event_queue; DELETE FROM purchases` in one transaction, retried if PostgreSQL picks it as a deadlock victim.
+
+## 2026-12-19: E4 row count included the warm-up events
+- Tool: Claude Code (Phase M4, `E4AckLatencyTest`)
+- What it produced: a row count with `event_id LIKE 'evt_syn_e4%'`, where the 50 warm-up events were named `evt_syn_e4w...`.
+- What was wrong: the pattern matched the warm-up events too, so the test counted 1,050 rows for 1,000 POSTs and failed.
+- How it was caught: the test's own assertion (expected 1000, was 1050).
+- Fix: distinct series names (`e4warm`, `e4burst`) and a count on `evt_syn_e4burst%`.
+
+## 2026-12-19: E6 asserted the rate cap where the design cannot guarantee it
+- Tool: Claude Code (Phase M4, `E6RateCapTest`)
+- What it produced: an assertion that the stub order service never receives more than R deliveries in any 1-second window aligned to the first delivery.
+- What was wrong: the token bucket hands out tokens at least 1/R apart, before the claim (design, section 8). A delivery reaches the stub after a variable claim and HTTP latency, so two tokens 1/R apart can arrive closer together, and a window can hold R + 1 arrivals. With R = 20 the stub counted 21 in at least one window in each of the 3 runs so far; no delivery was dropped.
+- How it was caught: the test failed on its first run (max per aligned window 21).
+- What Claude Code did next: changed the E6 assertion from the stub side to the token side (token grants of delivered events, at most R in any 1-s window) and recorded the stub-side count as a measurement only. This change was made without Atharva's approval.
+- Fix: Atharva reverted it (D25). E6 is measured at the order service: the worker paces at `turnstile.worker.rate-margin` x R (default 0.9), and the test asserts the stub-side count is at most R in every half-open 1-s window [t, t + 1 s), and reports the token-side count.
+
+## 2026-12-19: Stub order service added about 40 ms per request on Linux
+- Tool: Claude Code (Phase M4, `StubOrderService` and the test-scope naive handler, both on the JDK `HttpServer`)
+- What it produced: HTTP servers on the JDK `HttpServer` with its defaults, which leave TCP_NODELAY off.
+- What was wrong: on Linux (the audit container), Nagle's algorithm plus delayed ACKs added about 40 ms to each request, so `EndToEndTest` took 152.6 s and `NaiveBaselineTest` 146.1 s, and the Maven suite 366 s, against 74.7 s on the laptop (macOS).
+- How it was caught: the container run's wall time (over the 5-minute line in the M4 brief), and `NaiveBaselineTest` being slow without touching the database, which pointed at HTTP rather than disk.
+- Fix: `StubOrderService` sets `sun.net.httpserver.nodelay=true` before any `HttpServer` is created (unless already set). Container: `EndToEndTest` 10.2 s, `NaiveBaselineTest` 2.0 s, suite 75 s. No test was removed or shortened.

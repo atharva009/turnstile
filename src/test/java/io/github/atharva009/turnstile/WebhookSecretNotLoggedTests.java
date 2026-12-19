@@ -35,6 +35,7 @@ class WebhookSecretNotLoggedTests {
                 .forEach((key, value) -> args.add("--" + key + "=" + value));
         args.add("--turnstile.mode=test");
         args.add("--turnstile.stripe.webhook-secret=" + DUMMY_SECRET);
+        args.add("--turnstile.worker.enabled=false");
         // Most verbose logging Turnstile and Spring Boot produce, so a leak would show.
         args.add("--debug=true");
         args.add("--logging.level.io.github.atharva009=TRACE");

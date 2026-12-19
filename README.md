@@ -145,6 +145,31 @@ Stop the database with `docker compose down`.
 
    `./mvnw -B verify` replays the captured fixtures, re-signed with a test secret, against the running app: E1 (each event three times, one row each), E3 (signature and timestamp checks), E5 (every ordering of the untagged flow F6 is rejected "purchase out of scope"), E7 (database down or commit failure gives 500), the 413 size limit, the wrong-mode row and sticky admission. `run_mutations.sh` removes `ON CONFLICT (event_id)` in a temporary copy and checks that E1 then fails.
 
+13. Check the worker path: claim, lifecycle check, delivery to the order service, and the naive-baseline comparison (offline; embedded PostgreSQL 16, no Docker, no Stripe account; can run anywhere):
+
+   ```sh
+   /usr/bin/time -p -o target/m4/verify-time.txt ./mvnw -B verify
+   scripts/mutation/run_mutations.sh
+   python3.12 scripts/m4/write_baseline.py
+   python3.12 scripts/m4/append_m4_log.py
+   ```
+
+   `./mvnw -B verify` runs the worker tests against an in-process stub order service: the claim fix (a purchase whose head row is in backoff does not stall the others), strict per-purchase head-of-line, SKIP LOCKED on two connections, fencing after a lost lease, retries that never exhaust (D3), the H sweeper, the forwarder's signing and outcome classes, E1 and a seeded sample of E2 orderings end to end, E4 (acknowledgement latency under a burst of 1,000 POSTs; laptop measurement) and E6 for 10 s (Turnstile sends at most R = 20 per second; checked at the send). `run_mutations.sh` also removes the claim query's due filter (the claim test must fail) and deletes a transition row from a temporary copy (E2 end to end must fail). `write_baseline.py` writes `docs/evidence/BASELINE.md` (the naive inline handler vs Turnstile on the same inputs). (`/usr/bin/time -p -o` only records the run time for the log; `mkdir -p target/m4` first on a clean clone.)
+
+   E6 for the full 60 s (5 x R events per second; about 5 minutes; not part of `./mvnw verify`):
+
+   ```sh
+   scripts/e6/run_e6.sh 20 60
+   ```
+
+14. Run the stub order service by hand for a demo (JDK 21 only; one file, no build needed). It verifies `X-Turnstile-Signature`, prints each delivery and serves counts at `GET /stats`. Use the same `TURNSTILE_DELIVERY_SECRET` as the app (see `.env.example`):
+
+   ```sh
+   TURNSTILE_DELIVERY_SECRET=<same value as the app> java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java --port 8090 --mode none
+   ```
+
+   `--mode` is one of `none`, `down` (503), `error500`, `slow` (waits `--slow-ms`, default 5000, then answers), `drop_after_process` (processes, then drops the connection). Point the app at it with `TURNSTILE_ORDER_SERVICE_URL=http://127.0.0.1:8090/orders/stripe-events`. The tests use this same class in-process.
+
 ## How I validated it
 
 Not implemented yet.
@@ -155,7 +180,7 @@ Not implemented yet; see [FRICTIONAL.md](FRICTIONAL.md) and [docs/DECISIONS.md](
 
 ## Status
 
-Status: skeleton only, no gateway code yet.
+Status: ingest, lifecycle and delivery implemented; see How I validated it.
 
 Steps that need network: none for tests. (The first `./mvnw verify` on a fresh clone, and the setup phase of the Frictional run, download Maven 3.9.16 and the project dependencies, including the embedded PostgreSQL 16 binaries, from Maven Central. After that the test suite needs no network, no Docker and no Stripe account.) The Stripe webhook capture (step 9) needs network and a Stripe test-mode login; the Python script tests do not.
 

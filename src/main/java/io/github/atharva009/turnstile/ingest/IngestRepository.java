@@ -1,5 +1,6 @@
 package io.github.atharva009.turnstile.ingest;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Array;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,8 +15,8 @@ public class IngestRepository {
 
     private static final String INSERT_EVENT = """
             INSERT INTO event_queue (event_id, purchase_key, type, stripe_created, api_version, livemode,
-                                     payload, status, reason)
-            VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
+                                     payload, status, reason, raw_body)
+            VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
             ON CONFLICT (event_id) DO NOTHING
             """;
 
@@ -25,10 +26,15 @@ public class IngestRepository {
         this.jdbc = jdbc;
     }
 
-    /** Returns the number of rows inserted: 1, or 0 for a duplicate event_id. */
+    /**
+     * Returns the number of rows inserted: 1, or 0 for a duplicate event_id.
+     * raw_body (V2) is the body as received: rawJson is its UTF-8 decoding, so
+     * re-encoding gives the same bytes for any valid UTF-8 body.
+     */
     public int insertEvent(StripeEvent ev, String purchaseKey, String status, Reason reason) {
         return jdbc.update(INSERT_EVENT, ev.id(), purchaseKey, ev.type(), ev.created(), ev.apiVersion(),
-                ev.livemode(), ev.rawJson(), status, reason == null ? null : reason.text());
+                ev.livemode(), ev.rawJson(), status, reason == null ? null : reason.text(),
+                ev.rawJson().getBytes(StandardCharsets.UTF_8));
     }
 
     public void ensurePurchase(String purchaseKey) {

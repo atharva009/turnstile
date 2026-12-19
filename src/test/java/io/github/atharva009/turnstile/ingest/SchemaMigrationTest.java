@@ -39,7 +39,8 @@ class SchemaMigrationTest extends IngestTestBase {
                 "claim_version");
         assertThat(columns("event_queue")).containsExactlyInAnyOrder(
                 "seq", "event_id", "purchase_key", "type", "stripe_created", "api_version", "livemode", "payload",
-                "received_at", "status", "reason", "attempt", "next_attempt_at", "held_since", "delivered_at");
+                "received_at", "status", "reason", "attempt", "next_attempt_at", "held_since", "delivered_at",
+                "raw_body"); // raw_body: V2__raw_body.sql (M4)
         assertThat(jdbc.queryForObject(
                 "SELECT column_default FROM information_schema.columns WHERE table_name = 'purchases' "
                         + "AND column_name = 'current_state'", String.class)).contains("'new'");

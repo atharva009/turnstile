@@ -47,6 +47,13 @@ Not written yet.
 - Ingest path (Phase M2): `src/main/resources/db/migration/V1__core.sql` (schema, D2-simplified) and `io.github.atharva009.turnstile.ingest` (C1 `StripeWebhookController` at POST /webhooks/stripe, `StripeSignatureVerifier`, C2 `PurchaseKeyResolver`, C3 `IngestService`/`IngestRepository` with the shared `repend`). Tests under `src/test/java/.../ingest/`: `SchemaMigrationTest`, `IngestE1Test`, `IngestE3SignatureTest`, `IngestE5ScopeTest` (also sticky admission and repend), `IngestResponseCodesTest` (413, wrong mode, unknown type, null key), `IngestE7DatabaseDownTest`, `IngestE7CommitFailureTest` (test-only failing transaction manager). Fixtures are replayed byte for byte, re-signed with a test secret.
 - `scripts/mutation/run_mutations.sh`: copies the repo to a temp dir, removes `ON CONFLICT (event_id) DO NOTHING` with an inline patch, and expects `IngestE1Test` to fail (and to pass unmodified). Offline; writes `target/mutation-results.txt`.
 - `scripts/ingest/append_m2_log.py`: one RUN_LOG.md entry for an ingest verification run, from the surefire reports and `target/mutation-results.txt`.
+- Worker path (Phase M4): `io.github.atharva009.turnstile.worker`: `WorkerProperties` (`turnstile.worker.*`, validated at startup; L > T + commit budget; URL and delivery secret required when enabled), `WorkerRepository` (claim transaction with the D7 query and C5 inside it; fenced outcome transaction; `worker.lease_lost`), `Worker` (token bucket at rate-margin x R before every claim, thread pool), `SendLimiter` (at most R sends in any trailing 1 s, immediately before the HTTP call; D31), `Forwarder` (C7), `HoldSweeper` (H sweeper), `TokenBucket`, `DeliveryListener` (observer only; no bean in the app). `V2__raw_body.sql` adds `event_queue.raw_body`, which ingest fills and C7 forwards.
+- `src/test/java/.../stub/StubOrderService.java`: the ONE stub order service (JDK only). Tests use it in-process; demo: `TURNSTILE_DELIVERY_SECRET=... java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java --port 8090 --mode none`.
+- Worker tests under `src/test/java/.../worker/`: `WorkerClaimTest` (claim fix, head-of-line; one worker thread), `WorkerRepositoryTest` (SKIP LOCKED, fencing, holds, repend, sweeper, backoff), `NeverExhaustTest`, `ForwarderTest`, `EndToEndTest` (E1, sampled E2), `NaiveBaselineTest`, `E4AckLatencyTest`, `E6RateCapTest`, `WorkerConfigStartupTests`. Shared inputs in `M4Inputs` (seed 20261219). Results in `target/m4/*.json`.
+- `scripts/m4/write_baseline.py`: `docs/evidence/BASELINE.md` from `target/m4/{naive,turnstile}-e{1,2}.json`.
+- `scripts/m4/append_m4_log.py`: one RUN_LOG.md entry for a worker verification run (surefire reports, `target/m4/`, `target/mutation-results.txt`).
+- `scripts/e6/run_e6.sh [R] [seconds]`: E6 for 60 s by default (not in the suite; for the honest run).
+- `scripts/mutation/run_mutations.sh` now also runs M2 (claim due filter removed -> `WorkerClaimTest` fails) and M3 (a transition row deleted from the temp copy's table -> `EndToEndTest` fails), and checks the working tree's `transitions.csv` sha256 before and after.
 - Python tests (offline; can run anywhere, including Claude Code's environment and the audit container):
 
   ```sh
@@ -62,6 +69,7 @@ Not written yet.
 - Promotion: after an audit, Atharva copies `transitions.candidate.csv` to `transitions.csv` in a separate commit; then `export_oracle.py` regenerates `decide-oracle.json`. The drift test keeps the two tables equal.
 - C5 verification: `./mvnw -B verify` (oracle, Java E2, mutation and loading tests), the Python tests (drift and oracle freshness), then `append_c5_log.py`.
 - Ingest verification (M2): `./mvnw -B verify` (schema, E1, E3, E5, E7, 413, wrong mode, sticky admission), then `scripts/mutation/run_mutations.sh`, then `python3.12 scripts/ingest/append_m2_log.py`. Failure injection uses test-only configuration only; there is no failure switch in shipped code.
+- Worker verification (M4): `/usr/bin/time -p -o target/m4/verify-time.txt ./mvnw -B verify`, then `scripts/mutation/run_mutations.sh`, then `python3.12 scripts/m4/write_baseline.py`, then `python3.12 scripts/m4/append_m4_log.py`. The worker is disabled (`turnstile.worker.enabled=false`) in the ingest and startup tests; worker tests set their own stub URL and test-only delivery secret.
 - Other workflow: not written yet.
 
 ## Output contract
@@ -85,7 +93,13 @@ Not written yet.
 - E3: tampered body, 301 s old timestamp and missing header give 400 and 0 rows; 300 s and a second non-matching v1 are accepted (`IngestE3SignatureTest`).
 - E5: all 24 orderings of F6 end with every row rejected 'purchase out of scope', 0 pending, 0 held (`IngestE5ScopeTest`).
 - E7: database unreachable gives 500; a commit failure gives 500 and 0 rows visible (`IngestE7*Test`).
-- `scripts/mutation/run_mutations.sh` exits 0 (baseline passes, the ON CONFLICT mutation is detected).
+- `scripts/mutation/run_mutations.sh` exits 0 (baseline passes; M1 ON CONFLICT, M2 claim due filter and M3 transition-row mutations are detected; the working tree's `transitions.csv` is unchanged).
+- Claim fix: `WorkerClaimTest` delivers purchase B within 3 s while purchase A's head row is in backoff, and never claims A's later rows.
+- E1 end to end: 96 POSTs (32 events x 3) give 32 unique side effects and 0 duplicate side effects at the stub (`EndToEndTest`).
+- E2 end to end (sampled, 100 orderings per flow, seed 20261219): every ordering passes: legal delivery sequence, final state equals the reference, 0 held, 0 pending (`EndToEndTest`).
+- E4: ack p99 < 1 s under a burst of 1,000 POSTs (`E4AckLatencyTest`; laptop measurement).
+- E6 (10 s, R = 20, D31): Turnstile sends at most R per second: 0 dropped and at most R sends in every half-open 1-s window [t, t + 1 s) (`E6RateCapTest`, `SendLimiterTest`). Stub-side and token-side maxima are reported, not asserted (receiver-side counts include latency after the send).
+- `docs/evidence/BASELINE.md` is regenerated by `scripts/m4/write_baseline.py` after the build.
 
 ## Logging rules
 

@@ -39,6 +39,7 @@ class TurnstileModeStartupTests {
         EmbeddedPostgresSupport.datasourceProperties()
                 .forEach((key, value) -> args.add("--" + key + "=" + value));
         args.add("--turnstile.stripe.webhook-secret=placeholder-not-a-real-secret");
+        args.add("--turnstile.worker.enabled=false");
         args.addAll(extraArgs);
         ConfigurableApplicationContext context = new SpringApplicationBuilder(TurnstileApplication.class)
                 .web(WebApplicationType.NONE)

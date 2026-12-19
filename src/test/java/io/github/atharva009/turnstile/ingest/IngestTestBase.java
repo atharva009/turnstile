@@ -20,7 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "turnstile.mode=test",
-        "turnstile.stripe.webhook-secret=" + FixtureReplay.TEST_SECRET})
+        "turnstile.stripe.webhook-secret=" + FixtureReplay.TEST_SECRET,
+        "turnstile.worker.enabled=false"})
 @Import(IngestTestBase.TestClock.class)
 abstract class IngestTestBase {
 

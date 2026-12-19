@@ -23,12 +23,12 @@ import javax.crypto.spec.SecretKeySpec;
  * stored, re-signed with the test secret and a controlled timestamp, to the
  * running app. Paths resolve from the project base directory (local or /work).
  */
-final class FixtureReplay {
+public final class FixtureReplay {
 
     /** Test-only signing secret; not a Stripe secret. */
-    static final String TEST_SECRET = "turnstile-test-signing-secret-not-from-stripe";
+    public static final String TEST_SECRET = "turnstile-test-signing-secret-not-from-stripe";
 
-    record Fixture(String name, byte[] bytes, String eventId, String type) {
+    public record Fixture(String name, byte[] bytes, String eventId, String type) {
     }
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -37,13 +37,13 @@ final class FixtureReplay {
     private FixtureReplay() {
     }
 
-    static Path baseDir() {
+    public static Path baseDir() {
         String basedir = System.getProperty("basedir");
         return Path.of(basedir != null ? basedir : System.getProperty("user.dir")).toAbsolutePath();
     }
 
     /** A flow's fixtures in arrival order (file names are arrival numbers). */
-    static List<Fixture> flow(String flow) throws IOException {
+    public static List<Fixture> flow(String flow) throws IOException {
         Path dir = baseDir().resolve("data/fixtures/stripe").resolve(flow);
         List<Path> files;
         try (Stream<Path> s = Files.list(dir)) {
@@ -58,7 +58,7 @@ final class FixtureReplay {
         return out;
     }
 
-    static String sign(byte[] body, long timestamp, String secret) {
+    public static String sign(byte[] body, long timestamp, String secret) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -71,12 +71,12 @@ final class FixtureReplay {
         }
     }
 
-    static String header(byte[] body, long timestamp) {
+    public static String header(byte[] body, long timestamp) {
         return "t=" + timestamp + ",v1=" + sign(body, timestamp, TEST_SECRET);
     }
 
     /** POSTs the body with the given Stripe-Signature header (null: no header). Returns the status. */
-    static HttpResponse<String> post(int port, byte[] body, String signatureHeader) throws IOException, InterruptedException {
+    public static HttpResponse<String> post(int port, byte[] body, String signatureHeader) throws IOException, InterruptedException {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/webhooks/stripe"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body));

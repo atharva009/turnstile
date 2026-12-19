@@ -107,3 +107,49 @@
 - Decision: "Keep the fixture IDs and add an "Accepted items" section to `SANITIZE-REPORT.md` noting that the test-mode account segment is an object identifier, not a credential. First verify in `SANITIZE-REPORT.md` that no secret-shaped value slipped through."
 - Option: keep the IDs; add an "Accepted items" section.
 - Supersedes: none.
+
+## 2026-12-19: D21. Tagged PaymentIntent on an out-of-scope purchase
+- Decision: a tagged PaymentIntent for a purchase already marked `out_of_scope` is rejected `purchase out of scope`.
+- Reason: out-of-scope is sticky, symmetric with sticky admission; admitting would violate the CHECK and return 500 on every retry.
+- Supersedes: none.
+
+## 2026-12-19: D22. repend keeps the reason
+- Decision: `repend` keeps the row's `reason` as history (consistent with D19); `turnstile_record` therefore includes rows that were held and later released or delivered.
+- Supersedes: none.
+
+## 2026-12-19: D23. A duplicate rolls back the whole transaction
+- Decision: a duplicate event rolls back the whole transaction, so a duplicate cannot change purchase state or re-pend rows.
+- Supersedes: none.
+
+## 2026-12-19: D24. Verified body that is not a usable event
+- Decision: a signature-verified body that is not a usable event returns 400 with no row; accepted as a known limitation (Stripe may not retry a 4xx).
+- Supersedes: none.
+
+## 2026-12-19: D25. E6 is measured at the order service
+- Decision: E6 is measured at the order service. Implement a configurable pacing margin (`turnstile.worker.rate-margin`, default 0.9) so the worker paces at margin × R; the E6 test asserts the stub-side count ≤ R in every 1-s window, and also reports the token-side count. Revert the token-only assertion. Use half-open 1-s windows and state the window definition in the test and the report.
+- Supersedes: the token-side E6 assertion made during M4.
+
+## 2026-12-19: D26. V2__raw_body.sql
+- Decision: `V2__raw_body.sql` accepted (jsonb does not preserve the original bytes; forwarding needs them).
+- Supersedes: none.
+
+## 2026-12-19: D27. Holds inside the claim transaction
+- Decision: holds are decided inside the claim transaction under the purchase lock (closes the admission race).
+- Supersedes: none.
+
+## 2026-12-19: D28. Stub location and DeliveryListener
+- Decision: the stub lives in test sources and is launched standalone for the demo; the `DeliveryListener` hook is accepted as observe-only.
+- Supersedes: none.
+
+## 2026-12-19: D29. Worker default and delivery header
+- Decision: the worker is on by default; the design's `X-Turnstile-Delivery` header and `delivery_mode` signature term are dropped per D2.
+- Supersedes: none.
+
+## 2026-12-19: D30. R and T are placeholders
+- Decision: R = 20 and T = 2 s are placeholders, not derived from the stub's saturation rate; the card states this as a limitation.
+- Supersedes: none.
+
+## 2026-12-19: D31. E6 is measured at the send
+- Decision: Turnstile controls the send, not the receiver's arrival times. Implement a shared sliding-window limiter immediately before the HTTP call: at most R sends in any trailing 1 s across all worker threads (record send timestamps; block until the oldest of the last R is more than 1 s old). Keep 4 threads and the 0.9 margin as headroom.
+- E6 asserts send-side ≤ R in every half-open 1-s window (strict). It also measures and REPORTS, without asserting, the stub-side max per window and the token-side max, stating that receiver-side counts include latency after the send, which Turnstile cannot control.
+- Supersedes: D25's stub-side E6 assertion (the rate margin from D25 stays).

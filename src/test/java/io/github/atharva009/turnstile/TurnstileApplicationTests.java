@@ -21,7 +21,8 @@ import org.springframework.test.context.DynamicPropertySource;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "turnstile.mode=test",
-            "turnstile.stripe.webhook-secret=placeholder-not-a-real-secret"
+            "turnstile.stripe.webhook-secret=placeholder-not-a-real-secret",
+            "turnstile.worker.enabled=false"
         })
 class TurnstileApplicationTests {
 
@@ -69,9 +70,11 @@ class TurnstileApplicationTests {
         assertThat(flyway.getConfiguration().getLocations())
                 .extracting(Object::toString)
                 .containsExactly("classpath:db/migration");
-        assertThat(flyway.info().applied()).hasSize(1);
+        assertThat(flyway.info().applied()).hasSize(2);
         assertThat(flyway.info().applied()[0].getVersion().getVersion()).isEqualTo("1");
         assertThat(flyway.info().applied()[0].getDescription()).isEqualTo("core");
+        assertThat(flyway.info().applied()[1].getVersion().getVersion()).isEqualTo("2");
+        assertThat(flyway.info().applied()[1].getDescription()).isEqualTo("raw body");
         assertThat(flyway.info().pending()).isEmpty();
     }
 

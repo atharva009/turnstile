@@ -63,6 +63,25 @@ JAVA_HOME="$(/usr/libexec/java_home -v 21)" ./mvnw -B verify
 # Mutation check: remove ON CONFLICT (event_id) in a temp copy; E1 must fail.
 JAVA_HOME="$(/usr/libexec/java_home -v 21)" scripts/mutation/run_mutations.sh
 python3.12 scripts/ingest/append_m2_log.py                          # RUN_LOG.md entry
+
+# Worker path (offline; embedded PostgreSQL 16, in-process stub order service).
+# The build runs the claim fix, head-of-line, SKIP LOCKED, fencing, never-exhaust,
+# sweeper and forwarder tests, E1 and sampled E2 end to end, E4, E6 (10 s) and the
+# naive baseline. /usr/bin/time only records the run time for the log.
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" /usr/bin/time -p -o target/m4/verify-time.txt ./mvnw -B verify
+# Mutations M1-M3 in temp copies: no ON CONFLICT (E1 fails), no claim due filter
+# (claim test fails), a transition row deleted (E2 end to end fails).
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" scripts/mutation/run_mutations.sh
+python3.12 scripts/m4/write_baseline.py                             # docs/evidence/BASELINE.md
+python3.12 scripts/m4/append_m4_log.py                              # RUN_LOG.md entry
+
+# E6, full 60 s (5 x R events/s; about 5 minutes; not in the suite). Laptop measurement.
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" scripts/e6/run_e6.sh 20 60
+
+# Stub order service for a demo (one JDK-only file; the tests use the same class).
+# The secret comes from the environment only and is never printed.
+TURNSTILE_DELIVERY_SECRET=<same value as the app> \
+  java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java --port 8090 --mode none
 ```
 
 Other commands: not written yet.
@@ -83,12 +102,20 @@ Other commands: not written yet.
 - `POST /webhooks/stripe` responses: 413 (body over 512 KB, before any DB work), 400 (bad signature, timestamp outside 300 s or missing header; no row), 200 (inserted, including rejection rows, after commit), 200 (duplicate event_id; nothing written), 200 (wrong mode, after the 'wrong mode' row commits), 500 (commit or storage failure; never 4xx or 200).
 - PostgreSQL tables `purchases` and `event_queue` (V1__core.sql) and the view `turnstile_record` (rows with a reason).
 - `target/mutation-results.txt` (build output): the mutation script's result lines.
-- Gateway outputs beyond ingest (worker, delivery): not written yet.
+- `V2__raw_body.sql`: `event_queue.raw_body` (bytea), the event body exactly as received; C7 forwards it (the `payload` column is jsonb, which does not keep the original bytes).
+- Deliveries to the order service (C7): `POST <TURNSTILE_ORDER_SERVICE_URL>` with the original Stripe JSON bytes, `X-Stripe-Event-Id`, and `X-Turnstile-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 over "{t}.{event_id}.{raw_body}">`, signed again on every attempt. Timeout T; redirects are not followed (3xx = fail). Outcomes: ok (2xx), fail(status), timeout, conn_error. (D2 removed the bypass delivery mode, so the design's `X-Turnstile-Delivery` header and its `delivery_mode` term are not sent.)
+- `event_queue` row changes by the worker: `delivered` + `delivered_at` on ok; `attempt + 1` and `next_attempt_at` = now + backoff on a failure (reason `order service unreachable` from attempt 8, status stays `pending`); `held` with `premature: awaiting predecessor` (lifecycle hold) or `purchase never admitted` (purchase not admitted yet); the H sweeper's `unplaceable: machine suspect` / `purchase never admitted`.
+- `purchases.current_state` advanced by the outcome transaction; lease columns (`claimed_by`, `lease_expires_at`, `claim_version`) set by the claim and cleared by the outcome.
+- Counter `worker.lease_lost` (Micrometer; not exposed over HTTP, only `health` is). Warning logs: `order service unreachable: ...` (attempt >= 8), `unplaceable: machine suspect: ...` (sweeper), `lease lost on purchase ...`.
+- `target/m4/*.json` (build output): E1/E2 end-to-end and naive-baseline counts, E4 latency percentiles and E6 window counts (laptop measurements, with the machine); `docs/evidence/BASELINE.md` (from `write_baseline.py`).
 
 ## Notes for the order service and operators
 
 - Full vs partial refund details stay in the payload for the order service to interpret: the lifecycle has one coarse `refunded` state. (D10)
 - The `order service unreachable` reason is kept as history when the row eventually reaches `delivered`. Queries for currently stuck rows must filter `status <> 'delivered'`. (D19)
+- `repend` keeps a row's reason as history, so `turnstile_record` (rows with a reason) also lists rows that were held and later released or delivered. Rows that are still stuck are the ones with `status = 'held'` (or `pending` with `order service unreachable`). (D22)
+- The order service must verify `X-Turnstile-Signature` (HMAC-SHA256 over `"{t}.{event_id}.{raw_body}"` with the delivery secret, timestamp tolerance, any matching `v1`) and deduplicate by `X-Stripe-Event-Id`. A 2xx means "received", not "processed".
+- Turnstile sends at most R per second (D31): a send limiter shared by all worker threads, immediately before each HTTP call, admits at most R sends in any trailing second, so every half-open 1-second window [t, t + 1 s) holds at most R sends. The token bucket before each claim paces at `turnstile.worker.rate-margin` x R (default 0.9) as headroom, which caps throughput at 0.9 x R deliveries per second. E6 is measured at the send; the 60 s run on 2026-12-19 (`scripts/e6/run_e6.sh 20 60`, laptop measurement) gave sends max 20, stub arrivals max 20, token grants max 18 per half-open 1-second window (RUN_LOG.md).
 
 ## Failure modes
 
@@ -120,9 +147,33 @@ The transition table has no rows for compound refund-and-dispute events: `charge
 
 If `STRIPE_WEBHOOK_SECRET` does not match the endpoint's signing secret, every event fails signature verification and gets 400; nothing is stored. Stripe retries the deliveries. Recovery: fix the secret; retried deliveries are then accepted. (DESIGN-CONTEXT section 10 plans for the worse case, that 4xx responses are not retried; no recovery replay is built.)
 
+### Order service down
+
+The head row of each affected purchase stays `pending` and is retried at 5 s x 2^attempt (+/- 20%, capped at 5 min); retries never exhaust. Later rows of the same purchase wait behind it (strict head-of-line); other purchases are not blocked. From attempt 8 the row's reason is `order service unreachable` and each further failure logs a warning. When the service is back, the row is delivered and keeps the reason as history (D3, D19). There is no alert component (D2): the warning log and `turnstile_record` are the signals.
+
+### Lease lost
+
+If a delivery outlives the lease L (for example a stalled connection), another worker can claim the same purchase and deliver the same event again. The first worker's outcome is then discarded (fenced by `claim_version`) and `worker.lease_lost` increments. A duplicate delivery is possible; the order service must deduplicate by `X-Stripe-Event-Id`. A dropped connection after the order service processed the event (outcome conn_error) also leads to a retry and a duplicate delivery.
+
+### Known limitation: receiver-side rate
+
+The rate bound holds at the send, not at the order service's arrival times. Latency after the send (network, scheduling, garbage collection on either side) can bring sends closer together on arrival, so the order service can count more than R arrivals in a 1-second window, and Turnstile cannot control that. Measured stub-side maximum per half-open 1-second window with R = 20: 20 in the D31 60 s run; 21 in the earlier D25 60 s run, which had no send limiter (RUN_LOG.md).
+
+### Known limitation: R and T are placeholders
+
+R = 20 deliveries per second and T = 2 s in `application.yml` are placeholders. They were not derived from the stub's saturation rate (the method in DESIGN-CONTEXT section 9) and say nothing about a real order service's capacity or latency. Set them for the actual order service. (D30)
+
+### Known limitation: verified body that is not a usable event
+
+A body with a valid signature that is not a usable event (not JSON, or missing `id`, `type`, `created` or `livemode`) gets 400 and no row. Stripe may not retry a 4xx, so such an event can be lost. (D24)
+
+### Not implemented yet: 503 on shutdown
+
+The design's 503 for requests during shutdown is not implemented yet. On shutdown the worker threads stop first (waiting up to T + commit budget for an in-flight delivery); an outcome that cannot commit leaves the row pending with its lease, and the row is retried after L.
+
 ### Missing or invalid configuration
 
-Not written yet.
+Startup fails with a message naming the setting when: `turnstile.mode` is missing or invalid; `STRIPE_WEBHOOK_SECRET` is missing; the worker is enabled and `TURNSTILE_ORDER_SERVICE_URL` or `TURNSTILE_DELIVERY_SECRET` is missing; or the lease L is not greater than T + commit budget. The secrets are never logged.
 
 ### Database unavailable
 
