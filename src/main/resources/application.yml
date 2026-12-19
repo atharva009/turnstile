@@ -10,7 +10,7 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    # The folder exists (kept by .gitkeep) but holds no migrations yet; fail if it goes missing.
+    # V1__core.sql lives here; fail if the folder goes missing.
     fail-on-missing-locations: true
 
 management:
@@ -24,3 +24,7 @@ management:
 turnstile:
   stripe:
     webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+  # The one-time-purchase tag on the PaymentIntent's metadata (not secret).
+  scope:
+    tag-key: turnstile_scope
+    tag-value: one_time

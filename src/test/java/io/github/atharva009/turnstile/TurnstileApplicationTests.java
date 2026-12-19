@@ -65,12 +65,14 @@ class TurnstileApplicationTests {
     }
 
     @Test
-    void flywayRanWithZeroMigrations() {
+    void flywayAppliedV1Core() {
         assertThat(flyway.getConfiguration().getLocations())
                 .extracting(Object::toString)
                 .containsExactly("classpath:db/migration");
-        assertThat(flyway.info().all()).isEmpty();
-        assertThat(flyway.info().applied()).isEmpty();
+        assertThat(flyway.info().applied()).hasSize(1);
+        assertThat(flyway.info().applied()[0].getVersion().getVersion()).isEqualTo("1");
+        assertThat(flyway.info().applied()[0].getDescription()).isEqualTo("core");
+        assertThat(flyway.info().pending()).isEmpty();
     }
 
     @Test

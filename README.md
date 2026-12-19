@@ -135,6 +135,16 @@ Stop the database with `docker compose down`.
 
    `export_oracle.py` writes `data/transitions/decide-oracle.json` from `transitions.csv`. `./mvnw -B verify` runs the differential test against that oracle, every ordering of flows F1–F5 through the Java decision, a mutation check and the table-loading tests. The Python tests include the drift test (`transitions.csv` must equal the candidate) and a check that the oracle is up to date.
 
+12. Check the ingest path: the schema (`V1__core.sql`) and `POST /webhooks/stripe` (offline; embedded PostgreSQL 16, no Docker, no Stripe account; can run anywhere):
+
+   ```sh
+   ./mvnw -B verify
+   scripts/mutation/run_mutations.sh
+   python3.12 scripts/ingest/append_m2_log.py
+   ```
+
+   `./mvnw -B verify` replays the captured fixtures, re-signed with a test secret, against the running app: E1 (each event three times, one row each), E3 (signature and timestamp checks), E5 (every ordering of the untagged flow F6 is rejected "purchase out of scope"), E7 (database down or commit failure gives 500), the 413 size limit, the wrong-mode row and sticky admission. `run_mutations.sh` removes `ON CONFLICT (event_id)` in a temporary copy and checks that E1 then fails.
+
 ## How I validated it
 
 Not implemented yet.

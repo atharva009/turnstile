@@ -44,6 +44,9 @@ Not written yet.
   - `append_c5_log.py`: one RUN_LOG.md entry for a C5 (M3b) verification run, from the Maven surefire reports and `target/lifecycle-e2-java.json`.
 - C5 in Java (Phase M3b): `io.github.atharva009.turnstile.lifecycle` (`Decision`, `TransitionTable`, `Lifecycle`). The build copies `data/transitions/transitions.csv` and `states.json` onto the classpath as `turnstile/transitions.csv` and `turnstile/states.json` (maven-resources-plugin, never into `src/`). Tests under `src/test/java/.../lifecycle/`: `LifecycleOracleTest` (differential test against `decide-oracle.json`), `LifecycleExhaustiveTest` (Java E2 over every ordering of F1-F5 plus an in-memory mutation; writes `target/lifecycle-e2-java.json`), `TransitionTableLoadingTest` (loading failures from temp files).
   - The candidate table is not the final table. Atharva audited it on 2026-12-19 (design Step 21; decisions D9-D20). Rows added by a decision live in `DECISION_ROWS` in `derive_candidate.py`, never as hand edits to the CSV, and carry `confidence=inferred`, `evidence=decision:D<n>`. Each needs a synthetic test plus a mutation check in `test_lifecycle.py`. Atharva promotes the audited table by copying transitions.candidate.csv to transitions.csv in a separate commit; no script writes transitions.csv.
+- Ingest path (Phase M2): `src/main/resources/db/migration/V1__core.sql` (schema, D2-simplified) and `io.github.atharva009.turnstile.ingest` (C1 `StripeWebhookController` at POST /webhooks/stripe, `StripeSignatureVerifier`, C2 `PurchaseKeyResolver`, C3 `IngestService`/`IngestRepository` with the shared `repend`). Tests under `src/test/java/.../ingest/`: `SchemaMigrationTest`, `IngestE1Test`, `IngestE3SignatureTest`, `IngestE5ScopeTest` (also sticky admission and repend), `IngestResponseCodesTest` (413, wrong mode, unknown type, null key), `IngestE7DatabaseDownTest`, `IngestE7CommitFailureTest` (test-only failing transaction manager). Fixtures are replayed byte for byte, re-signed with a test secret.
+- `scripts/mutation/run_mutations.sh`: copies the repo to a temp dir, removes `ON CONFLICT (event_id) DO NOTHING` with an inline patch, and expects `IngestE1Test` to fail (and to pass unmodified). Offline; writes `target/mutation-results.txt`.
+- `scripts/ingest/append_m2_log.py`: one RUN_LOG.md entry for an ingest verification run, from the surefire reports and `target/mutation-results.txt`.
 - Python tests (offline; can run anywhere, including Claude Code's environment and the audit container):
 
   ```sh
@@ -58,6 +61,7 @@ Not written yet.
 - Lifecycle candidate (offline, run id explicit): `derive_candidate.py`, then `permute.py`, then `append_run_log.py`. Mutation checks live in `scripts/lifecycle/test_lifecycle.py` and never edit the CSV on disk.
 - Promotion: after an audit, Atharva copies `transitions.candidate.csv` to `transitions.csv` in a separate commit; then `export_oracle.py` regenerates `decide-oracle.json`. The drift test keeps the two tables equal.
 - C5 verification: `./mvnw -B verify` (oracle, Java E2, mutation and loading tests), the Python tests (drift and oracle freshness), then `append_c5_log.py`.
+- Ingest verification (M2): `./mvnw -B verify` (schema, E1, E3, E5, E7, 413, wrong mode, sticky admission), then `scripts/mutation/run_mutations.sh`, then `python3.12 scripts/ingest/append_m2_log.py`. Failure injection uses test-only configuration only; there is no failure switch in shipped code.
 - Other workflow: not written yet.
 
 ## Output contract
@@ -77,6 +81,11 @@ Not written yet.
 - `LifecycleExhaustiveTest` per-flow counts equal the exhaustive counts in `data/transitions/simulation-summary.json`, and `transitions.csv` has the same sha256 before and after the run.
 - Every decision row has a synthetic test that passes, and a mutation check showing that deleting the row makes it fail (`scripts/lifecycle/test_lifecycle.py`).
 - `sanitize.py` re-runs leave the fixtures byte-identical; SANITIZE-REPORT.md shows 0 secret-shaped matches.
+- E1: every F1-F5 event POSTed 3 times gives one row per event_id, all responses 200 (`IngestE1Test`).
+- E3: tampered body, 301 s old timestamp and missing header give 400 and 0 rows; 300 s and a second non-matching v1 are accepted (`IngestE3SignatureTest`).
+- E5: all 24 orderings of F6 end with every row rejected 'purchase out of scope', 0 pending, 0 held (`IngestE5ScopeTest`).
+- E7: database unreachable gives 500; a commit failure gives 500 and 0 rows visible (`IngestE7*Test`).
+- `scripts/mutation/run_mutations.sh` exits 0 (baseline passes, the ON CONFLICT mutation is detected).
 
 ## Logging rules
 

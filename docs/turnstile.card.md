@@ -56,6 +56,13 @@ python3.12 scripts/lifecycle/export_oracle.py                       # data/trans
 JAVA_HOME="$(/usr/libexec/java_home -v 21)" ./mvnw -B verify       # Java tests on JDK 21
 python3.12 -m unittest discover -s scripts -p 'test_*.py'          # includes the drift and oracle tests
 python3.12 scripts/lifecycle/append_c5_log.py                       # RUN_LOG.md entry from the test reports
+
+# Ingest path (offline; embedded PostgreSQL 16, no Docker). The build runs the
+# schema test and E1, E3, E5, E7, 413, wrong-mode and sticky-admission tests.
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" ./mvnw -B verify
+# Mutation check: remove ON CONFLICT (event_id) in a temp copy; E1 must fail.
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" scripts/mutation/run_mutations.sh
+python3.12 scripts/ingest/append_m2_log.py                          # RUN_LOG.md entry
 ```
 
 Other commands: not written yet.
@@ -73,7 +80,10 @@ Other commands: not written yet.
 - `data/transitions/decide-oracle.json`: the decision for every state × fixture event type (plus one unknown type), exported from `transitions.csv`.
 - `target/lifecycle-e2-java.json` (build output, not committed): Java E2 counts per flow, the mutation result and the CSV sha256 before and after.
 - C5 (`io.github.atharva009.turnstile.lifecycle.Lifecycle`): `decide(state, eventType)` returns `Advance(nextState)`, `Noop` or `Hold`. The table loads at startup; an invalid table fails startup naming the row.
-- Gateway outputs: not written yet.
+- `POST /webhooks/stripe` responses: 413 (body over 512 KB, before any DB work), 400 (bad signature, timestamp outside 300 s or missing header; no row), 200 (inserted, including rejection rows, after commit), 200 (duplicate event_id; nothing written), 200 (wrong mode, after the 'wrong mode' row commits), 500 (commit or storage failure; never 4xx or 200).
+- PostgreSQL tables `purchases` and `event_queue` (V1__core.sql) and the view `turnstile_record` (rows with a reason).
+- `target/mutation-results.txt` (build output): the mutation script's result lines.
+- Gateway outputs beyond ingest (worker, delivery): not written yet.
 
 ## Notes for the order service and operators
 
@@ -105,6 +115,10 @@ A decline with no retry (abandoned purchase) was not captured. If Stripe sends `
 ### Known limitation: refund and dispute together
 
 The transition table has no rows for compound refund-and-dispute events: `charge.dispute.*` arriving in `refunded`, and refund events arriving in `disputed`. Such an event stays held and becomes "unplaceable: machine suspect" after H. Recovery is the documented SQL re-queue under D4, after correcting the transition table. (D17)
+
+### Signature secret misconfigured
+
+If `STRIPE_WEBHOOK_SECRET` does not match the endpoint's signing secret, every event fails signature verification and gets 400; nothing is stored. Stripe retries the deliveries. Recovery: fix the secret; retried deliveries are then accepted. (DESIGN-CONTEXT section 10 plans for the worse case, that 4xx responses are not retried; no recovery replay is built.)
 
 ### Missing or invalid configuration
 
