@@ -2,16 +2,6 @@
 
 Process log for Turnstile. Each entry records something unexpected, a constraint, or a decision point, separating what tools produced from what I decided and verified.
 
-## Entry template
-
-- **Date:**
-- **What I tried and expected:**
-- **What happened:**
-- **What I did next:**
-- **Who contributed what:**
-- **What I understand now:**
-- **Evidence:**
-
 ## Entries
 
 ### 2026-12-18 — Environment drift: JDK 22/23 instead of JDK 21
