@@ -1,0 +1,47 @@
+{
+  "id": "evt_1UoDq22KJXGjAeFtJ35WiIBL",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1797649058,
+  "data": {
+    "object": {
+      "id": "cus_VptdTjUae8wLNe",
+      "object": "customer",
+      "address": null,
+      "balance": 0,
+      "created": 1797649058,
+      "currency": null,
+      "customer_account": null,
+      "default_source": null,
+      "delinquent": false,
+      "description": null,
+      "discount": null,
+      "email": null,
+      "invoice_prefix": "U4ZAILVF",
+      "invoice_settings": {
+        "custom_fields": null,
+        "default_payment_method": null,
+        "footer": null,
+        "rendering_options": null
+      },
+      "livemode": false,
+      "metadata": {
+        "turnstile_preflight": "1"
+      },
+      "name": null,
+      "next_invoice_sequence": 1,
+      "phone": null,
+      "preferred_locales": [],
+      "shipping": null,
+      "tax_exempt": "none",
+      "test_clock": null
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 2,
+  "request": {
+    "id": "req_pGJk5zljyjZiGj",
+    "idempotency_key": "e3ed0b4b-50f0-4d2c-9526-48693a4c11c3"
+  },
+  "type": "customer.created"
+}

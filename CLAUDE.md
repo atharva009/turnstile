@@ -26,9 +26,25 @@ Not written yet.
   python3.12 /tmp/frictional/frictional_cli.py audit . --run --out /tmp/frictional-report-<label>
   ```
 
+- `scripts/capture/` (Phase 1, Stripe test-mode evidence). Standard library Python, run with `python3.12` locally; every step after the capture takes the run id explicitly, never "the latest" folder:
+  - `capture.sh <run_id>`: one capture run (capture server on 127.0.0.1, `stripe listen --all-snapshot`, preflight event, `run_flows.sh`). Needs network and a Stripe test-mode login. **Must be run by Atharva from a normal user terminal**, not from Claude Code's environment, where `stripe listen` could not connect to the local capture server.
+  - `capture_summary.py data/private/captures/<run_id>`: counts for a raw run (deliveries, sig_valid, livemode, events per flow, orphan keys).
+  - `sanitize.py --run-id <run_id>`: raw run -> `data/fixtures/stripe/<flow>/<NNNN>.json`, report in `docs/evidence/SANITIZE-REPORT.md`.
+  - `extract_sequences.py --run-id <run_id>`: `data/fixtures/stripe/sequences.json` and `docs/evidence/SEQUENCES.md`.
+  - `findings.py --run-id <run_id> [--section <name>]`: `docs/evidence/FINDINGS.md`.
+  - `append_run_log.py --run-id <run_id> [--note TEXT]`: one RUN_LOG.md entry.
+- Python tests (offline; can run anywhere, including Claude Code's environment and the audit container):
+
+  ```sh
+  python3.12 -m unittest discover -s scripts -p 'test_*.py'
+  ```
+
 ## Workflow
 
-Not written yet.
+- Stripe capture (anything that uses `stripe listen`): Atharva runs `scripts/capture/capture.sh <run_id>` in a normal user terminal and reports the run id. Claude does not run the capture.
+- After the capture, offline, with that run id passed explicitly: `sanitize.py`, `extract_sequences.py`, `findings.py`, `append_run_log.py`, then `sh scripts/check-privacy.sh`.
+- Offline tests (Maven `./mvnw verify` on JDK 21 and the Python tests) can run anywhere. The Frictional container test is checked with the manual container method (network disconnected and confirmed off), because Frictional's own network-off check fails on Docker Desktop.
+- Other workflow: not written yet.
 
 ## Output contract
 
@@ -36,7 +52,11 @@ Not written yet.
 
 ## Verification checks
 
-Not written yet.
+- `./mvnw verify` under JDK 21 passes.
+- `python3.12 -m unittest discover -s scripts -p 'test_*.py'` passes.
+- `sh scripts/check-privacy.sh` passes.
+- Every `source` locator in `frictional-run.json` points at the README line that holds its command.
+- Every number in `docs/evidence/` is produced by the script and command named in that file.
 
 ## Logging rules
 

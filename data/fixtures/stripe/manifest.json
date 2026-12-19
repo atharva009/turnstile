@@ -1,0 +1,60 @@
+{
+  "run_id": "20261219-manual-1",
+  "source": "data/private/captures/20261219-manual-1 (not committed)",
+  "preflight": {
+    "event_type": "customer.created",
+    "object_id": "cus_VptdTjUae8wLNe",
+    "capture_file": "0001.json"
+  },
+  "flows": {
+    "F1": {
+      "flow": "F1",
+      "payment_intent": "pi_3UoDq42KJXGjAeFt1rHjubOr",
+      "tagged": true,
+      "outcome": "ok",
+      "note": "confirmed with pm_card_visa"
+    },
+    "F2": {
+      "flow": "F2",
+      "payment_intent": "pi_3UoDqL2KJXGjAeFt0WTbAk5q",
+      "tagged": true,
+      "outcome": "ok",
+      "note": "declined (status requires_payment_method), retried on the same PaymentIntent (status succeeded)"
+    },
+    "F3": {
+      "flow": "F3",
+      "payment_intent": "pi_3UoDqe2KJXGjAeFt0XQxQvOJ",
+      "tagged": true,
+      "outcome": "ok",
+      "note": "full refund, refund status succeeded"
+    },
+    "F4": {
+      "flow": "F4",
+      "payment_intent": "pi_3UoDqz2KJXGjAeFt1boQtemz",
+      "tagged": true,
+      "outcome": "ok",
+      "note": "partial refund of 500 of 2000, refund status succeeded"
+    },
+    "F5": {
+      "flow": "F5",
+      "payment_intent": "pi_3UoDrL2KJXGjAeFt0w1OxZlO",
+      "tagged": true,
+      "outcome": "ok",
+      "note": "pm_card_createDispute; dispute seen by polling after about 0s"
+    },
+    "F6": {
+      "flow": "F6",
+      "payment_intent": "pi_3UoDrf2KJXGjAeFt0aP5gDqi",
+      "tagged": false,
+      "outcome": "ok",
+      "note": "no turnstile_scope metadata; confirmed with pm_card_visa"
+    },
+    "F7": {
+      "flow": "F7",
+      "payment_intent": null,
+      "tagged": true,
+      "outcome": "skipped",
+      "note": "optional 3D Secure flow; completing authentication needs a client front end or browser step"
+    }
+  }
+}

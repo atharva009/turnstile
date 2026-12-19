@@ -13,3 +13,16 @@
 - What was wrong: a purchase whose head row is in backoff is re-selected on every poll, so the worker keeps picking that purchase and starves the rest for up to ~15 minutes.
 - How it was caught: flagged during design review with Claude on 2026-12-18. Not yet confirmed by a test; to be confirmed in M4.
 - Fix: D7.
+## 2026-12-18: Stripe listener started without an event selection
+- Tool: Claude Code (Phase 1, capture run 20261219T022030Z)
+- What it produced: `scripts/capture/capture.sh` starting `stripe listen --forward-to 127.0.0.1:48711` with no event selection.
+- What was wrong: Stripe CLI 1.57.0 requires `--events`, `--all-snapshot` or `--all-thin`; it exited at once with "must specify events to forward using --events, --all-snapshot, or --all-thin". `--all-snapshot` had been read in `stripe listen --help` but not identified as required. No flow ran and no event was captured.
+- How it was caught: the script's 60-second ready check did not find "Ready" in listen.log and exited with code 3.
+- Fix: the listener runs with `--all-snapshot`.
+
+## 2026-12-18: Capture cleanup hung on a server that ignored SIGINT
+- Tool: Claude Code (Phase 1, capture run 20261219T022030Z)
+- What it produced: an EXIT trap in `scripts/capture/capture.sh` that sent SIGINT to the background capture server and then ran an unbounded `wait` on it.
+- What was wrong: background jobs of a non-interactive bash start with SIGINT ignored, so the server kept running and the `wait` never returned; the run hung with only capture_server.py alive.
+- How it was caught: Atharva's manual process check (no `stripe listen`, no run_flows, no manifest, only capture_server.py alive).
+- Fix: job control (`set -m`) so background jobs get their own process group; SIGTERM to the process group; bounded waits (up to 10 s, then SIGKILL); a SIGTERM handler in capture_server.py for a clean shutdown.

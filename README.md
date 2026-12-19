@@ -22,7 +22,8 @@ cd turnstile
 Which steps need network:
 
 - Needs network: the first build (step 2) on a fresh clone, which downloads Maven 3.9.16 and every dependency, including the embedded PostgreSQL 16 binaries, from Maven Central; installing packages (step 1); pulling the PostgreSQL image (step 4); the setup phase of the Frictional run (step 7).
-- No network: the tests themselves, once step 2 has run once (`./mvnw -o verify` works offline), and the test phase of the Frictional run, which runs with the network switched off.
+- Needs network and a Stripe test-mode login: the webhook capture (step 9), which must run from a normal user terminal.
+- No network: the tests themselves, once step 2 has run once (`./mvnw -o verify` works offline), the Python script tests (step 8), and the test phase of the Frictional run, which runs with the network switched off.
 
 1. Install JDK 21 (any distribution) and `unzip`. The Maven wrapper checks the SHA-256 of the Maven zip it downloads and needs `unzip` to use it. For example, on Debian or Ubuntu:
 
@@ -83,8 +84,34 @@ Stop the database with `docker compose down`.
      - creates an unprivileged user `builder` and gives it `/work`, because PostgreSQL's `initdb` refuses to run as root: `useradd --create-home builder && chown -R builder:builder /work`
      - as `builder`, runs `./mvnw -B -Dmaven.repo.local=/work/.m2repo verify` once, to download Maven, every plugin and dependency, and the PostgreSQL binaries into `/work`
    - Test, network off: as `builder`, `./mvnw -B -o -Dmaven.repo.local=/work/.m2repo verify`
+   - Test, network off: as `builder`, the Python script tests: `python3 -m unittest discover -s scripts -p 'test_*.py'`
 
    Commands run as `builder` through `setpriv`, with `MAVEN_USER_HOME=/work/.mvnhome` so the Maven distribution the wrapper downloads also stays in `/work`.
+
+8. Run the Python script tests (standard library only, Python 3.10 or newer; no network, no Docker, no Stripe account). On a machine where `python3` is older than 3.10, use `python3.12` in its place:
+
+   ```sh
+   python3 -m unittest discover -s scripts -p 'test_*.py'
+   ```
+
+   These tests, like the Maven tests, are offline and can run anywhere: a normal terminal, a container, or an automated agent's environment.
+
+9. Capture Stripe test-mode webhook evidence (needs network and a Stripe CLI login to a test-mode sandbox; the tests in steps 2 and 8 need neither). Run the capture, which uses `stripe listen`, from a normal user terminal: from an automated agent's execution environment, `stripe listen` could not connect to the local capture server. Pick a new run id each time and pass it explicitly to every later step:
+
+   ```sh
+   scripts/capture/capture.sh <run_id>
+   python3.12 scripts/capture/capture_summary.py data/private/captures/<run_id>
+   ```
+
+   Raw captures stay in `data/private/captures/<run_id>/` (gitignored). These steps are offline and turn them into committed fixtures and reports:
+
+   ```sh
+   python3.12 scripts/capture/sanitize.py --run-id <run_id>
+   python3.12 scripts/capture/extract_sequences.py --run-id <run_id>
+   python3.12 scripts/capture/findings.py --run-id <run_id>
+   python3.12 scripts/capture/append_run_log.py --run-id <run_id>
+   sh scripts/check-privacy.sh
+   ```
 
 ## How I validated it
 
@@ -98,7 +125,7 @@ Not implemented yet; see [FRICTIONAL.md](FRICTIONAL.md) and [docs/DECISIONS.md](
 
 Status: skeleton only, no gateway code yet.
 
-Steps that need network: none for tests. (The first `./mvnw verify` on a fresh clone, and the setup phase of the Frictional run, download Maven 3.9.16 and the project dependencies, including the embedded PostgreSQL 16 binaries, from Maven Central. After that the test suite needs no network, no Docker and no Stripe account.)
+Steps that need network: none for tests. (The first `./mvnw verify` on a fresh clone, and the setup phase of the Frictional run, download Maven 3.9.16 and the project dependencies, including the embedded PostgreSQL 16 binaries, from Maven Central. After that the test suite needs no network, no Docker and no Stripe account.) The Stripe webhook capture (step 9) needs network and a Stripe test-mode login; the Python script tests do not.
 
 ## Privacy check
 

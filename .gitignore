@@ -41,3 +41,7 @@ output/*
 reports/*
 !reports/.gitkeep
 !reports/README.md
+
+# Python bytecode
+__pycache__/
+*.pyc
