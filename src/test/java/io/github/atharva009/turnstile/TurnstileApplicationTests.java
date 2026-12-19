@@ -2,6 +2,9 @@ package io.github.atharva009.turnstile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.atharva009.turnstile.lifecycle.Decision;
+import io.github.atharva009.turnstile.lifecycle.Lifecycle;
+import io.github.atharva009.turnstile.lifecycle.TransitionTable;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,19 @@ class TurnstileApplicationTests {
 
     @Autowired
     private TurnstileProperties properties;
+
+    @Autowired
+    private TransitionTable transitionTable;
+
+    @Autowired
+    private Lifecycle lifecycle;
+
+    @Test
+    void transitionTableIsLoadedAsABean() {
+        assertThat(transitionTable.initialState()).isEqualTo("new");
+        assertThat(transitionTable.rows()).isNotEmpty();
+        assertThat(lifecycle.decide("new", "payment_intent.created")).isEqualTo(new Decision.Advance("created"));
+    }
 
     @Test
     void contextStartsAgainstEmbeddedPostgres16() {

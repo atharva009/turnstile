@@ -337,6 +337,7 @@
   },
   "statement": "The permutation test shows the table is internally consistent on the captured flows: for each of F1\u2013F5, every ordering of its events (32 events in total) converges to that flow's arrival-order final state. It does not show the table matches Stripe's behaviour on flows that were not captured. 12 of 27 rows in the table are inferred (11 of 26 in the candidate, before decision H added one); without them, exhaustive passes drop to F1 24/24, F2 150/720, F3 0/40320, F4 0/40320, F5 240/720. Independent evidence comes from the mutation tests, the naive-baseline comparison (listed in D6, not yet built), and my audit.",
   "run_id": "20261219-manual-1",
+  "table": "data/transitions/transitions.csv",
   "initial_state": "new",
   "command": "python3.12 scripts/lifecycle/permute.py"
 }

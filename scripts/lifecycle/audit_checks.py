@@ -29,7 +29,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from simulate import TABLE_PATH, load_flow_events, load_initial_state, load_table, simulate  # noqa: E402
+from simulate import CANDIDATE_PATH, load_flow_events, load_initial_state, load_table, simulate  # noqa: E402
+
+# The Step 21 audit examined the candidate, so these checks read it explicitly.
+TABLE_PATH = CANDIDATE_PATH
 
 OUT_PATH = os.path.join("docs", "evidence", "AUDIT-CHECKS.md")
 FIXTURES_DIR = os.path.join("data", "fixtures")
@@ -190,7 +193,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Step 21 audit checks C, D, E, F, L.")
     parser.add_argument("--out", default=OUT_PATH)
     args = parser.parse_args(argv)
-    table = load_table()
+    table = load_table(TABLE_PATH)
     initial = load_initial_state()
     events = {f: load_flow_events(f) for f in ("F2", "F3", "F4", "F5")}
     c = check_c(table, initial, events)

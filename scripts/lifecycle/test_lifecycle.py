@@ -10,7 +10,7 @@ from permute import run_flow  # noqa: E402
 from simulate import Event, load_flow_events, load_initial_state, load_table, simulate  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-TABLE = os.path.join(ROOT, "data", "transitions", "transitions.candidate.csv")
+TABLE = os.path.join(ROOT, "data", "transitions", "transitions.csv")  # the audited table
 STATES = os.path.join(ROOT, "data", "transitions", "states.json")
 SEQUENCES = os.path.join(ROOT, "data", "fixtures", "stripe", "sequences.json")
 

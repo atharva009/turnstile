@@ -10,9 +10,11 @@ Semantics (docs/design/DESIGN-CONTEXT.md section 7):
   - duplicates and timeouts are out of scope (dedup is C3; H is not simulated)
 
 Usage (from the repository root):
-    python3.12 scripts/lifecycle/simulate.py --flow F3 [--order arrival|created]
+    python3.12 scripts/lifecycle/simulate.py --flow F3 [--order arrival|created] [--table PATH]
 
-Reads data/transitions/transitions.candidate.csv, data/transitions/states.json
+Reads the audited table data/transitions/transitions.csv by default (--table
+data/transitions/transitions.candidate.csv reads the generator's candidate),
+data/transitions/states.json
 and data/fixtures/stripe/sequences.json. Standard library only; Python 3.10+.
 """
 
@@ -23,7 +25,10 @@ import os
 import sys
 from dataclasses import dataclass, field
 
-TABLE_PATH = os.path.join("data", "transitions", "transitions.candidate.csv")
+# The audited table, promoted by Atharva by copying the candidate. No script writes it.
+TABLE_PATH = os.path.join("data", "transitions", "transitions.csv")
+# The generator's output (scripts/lifecycle/derive_candidate.py writes only this file).
+CANDIDATE_PATH = os.path.join("data", "transitions", "transitions.candidate.csv")
 STATES_PATH = os.path.join("data", "transitions", "states.json")
 SEQUENCES_PATH = os.path.join("data", "fixtures", "stripe", "sequences.json")
 COLUMNS = ["state_before", "event_type", "state_after", "kind", "evidence", "confidence"]

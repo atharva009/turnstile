@@ -33,7 +33,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from permute import run_flow  # noqa: E402
-from simulate import (COLUMNS, LIFECYCLE_FLOWS, STATES_PATH, TABLE_PATH,  # noqa: E402
+from simulate import (CANDIDATE_PATH, COLUMNS, LIFECYCLE_FLOWS, STATES_PATH,  # noqa: E402
                       created_order, load_flow_events, simulate)
 
 FIXTURES = os.path.join("data", "fixtures", "stripe")
@@ -173,8 +173,8 @@ def main(argv=None):
                      "confidence": "observed" if e["direct"] else "inferred",
                      "_why": "added by decision %s; %s" % (decision, reason)})
 
-    os.makedirs(os.path.dirname(TABLE_PATH), exist_ok=True)
-    with open(TABLE_PATH, "w", newline="", encoding="utf-8") as fh:
+    os.makedirs(os.path.dirname(CANDIDATE_PATH), exist_ok=True)
+    with open(CANDIDATE_PATH, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
@@ -421,7 +421,7 @@ def main(argv=None):
 
     with open(DOC_PATH, "w", encoding="utf-8") as fh:
         fh.write("\n".join(L))
-    print("wrote %s (%d rows: %d observed, %d inferred), %s, %s" % (TABLE_PATH, len(rows), n_obs, n_inf,
+    print("wrote %s (%d rows: %d observed, %d inferred), %s, %s" % (CANDIDATE_PATH, len(rows), n_obs, n_inf,
                                                                    STATES_PATH, DOC_PATH))
     print("unplaced types: %s" % (", ".join(unplaced) or "none"))
     return 0

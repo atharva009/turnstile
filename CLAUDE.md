@@ -35,10 +35,15 @@ Not written yet.
   - `append_run_log.py --run-id <run_id> [--note TEXT]`: one RUN_LOG.md entry.
 - `scripts/lifecycle/` (Phase M3a, candidate lifecycle table). Offline, standard library Python; reads the committed fixtures only:
   - `derive_candidate.py --run-id <run_id>`: writes `data/transitions/transitions.candidate.csv`, `data/transitions/states.json` and `docs/evidence/TRANSITIONS-CANDIDATE.md`. The rows and state names are a proposal in the script; evidence and confidence are computed.
-  - `simulate.py --flow <F1..F5> [--order arrival|created]`: one purchase through the C5 semantics (advance, noop, hold; held events re-evaluated after every advance).
-  - `permute.py [--seed N]`: E2 and exhaustive orderings for F1-F5; writes `docs/evidence/SIMULATION.md` and `data/transitions/simulation-summary.json`, including the table row counts, the observed-rows-only exhaustive results and the validation-limits statement (D18, built by `statement.py`, the same text as in TRANSITIONS-CANDIDATE.md). Exits 1 if any ordering fails.
+  - `simulate.py --flow <F1..F5> [--order arrival|created] [--table PATH]`: one purchase through the C5 semantics (advance, noop, hold; held events re-evaluated after every advance). Reads the audited `data/transitions/transitions.csv` by default; `--table data/transitions/transitions.candidate.csv` reads the candidate.
+  - `permute.py [--seed N] [--table PATH]`: E2 and exhaustive orderings for F1-F5 (audited table by default); writes `docs/evidence/SIMULATION.md` and `data/transitions/simulation-summary.json`, including the table row counts, the observed-rows-only exhaustive results and the validation-limits statement (D18, built by `statement.py`, the same text as in TRANSITIONS-CANDIDATE.md). Exits 1 if any ordering fails.
   - `append_run_log.py --run-id <run_id>`: one RUN_LOG.md entry for a simulation run.
-  - The candidate table is not the final table. Atharva audited it on 2026-12-19 (design Step 21; decisions D9-D20). Rows added by a decision live in `DECISION_ROWS` in `derive_candidate.py`, never as hand edits to the CSV, and carry `confidence=inferred`, `evidence=decision:D<n>`. Each needs a synthetic test plus a mutation check in `test_lifecycle.py`. Atharva renames the candidate to `transitions.csv`.
+  - `export_oracle.py`: writes `data/transitions/decide-oracle.json`, the decision for every state × every fixture event type (plus one made-up unknown type) from a plain lookup on `transitions.csv`. Deterministic.
+  - `test_drift.py`: fails unless `transitions.csv` equals `transitions.candidate.csv` byte for byte.
+  - `test_oracle.py`: fails if `decide-oracle.json` is stale against `transitions.csv`.
+  - `append_c5_log.py`: one RUN_LOG.md entry for a C5 (M3b) verification run, from the Maven surefire reports and `target/lifecycle-e2-java.json`.
+- C5 in Java (Phase M3b): `io.github.atharva009.turnstile.lifecycle` (`Decision`, `TransitionTable`, `Lifecycle`). The build copies `data/transitions/transitions.csv` and `states.json` onto the classpath as `turnstile/transitions.csv` and `turnstile/states.json` (maven-resources-plugin, never into `src/`). Tests under `src/test/java/.../lifecycle/`: `LifecycleOracleTest` (differential test against `decide-oracle.json`), `LifecycleExhaustiveTest` (Java E2 over every ordering of F1-F5 plus an in-memory mutation; writes `target/lifecycle-e2-java.json`), `TransitionTableLoadingTest` (loading failures from temp files).
+  - The candidate table is not the final table. Atharva audited it on 2026-12-19 (design Step 21; decisions D9-D20). Rows added by a decision live in `DECISION_ROWS` in `derive_candidate.py`, never as hand edits to the CSV, and carry `confidence=inferred`, `evidence=decision:D<n>`. Each needs a synthetic test plus a mutation check in `test_lifecycle.py`. Atharva promotes the audited table by copying transitions.candidate.csv to transitions.csv in a separate commit; no script writes transitions.csv.
 - Python tests (offline; can run anywhere, including Claude Code's environment and the audit container):
 
   ```sh
@@ -51,6 +56,8 @@ Not written yet.
 - After the capture, offline, with that run id passed explicitly: `sanitize.py`, `extract_sequences.py`, `findings.py`, `append_run_log.py`, then `sh scripts/check-privacy.sh`.
 - Offline tests (Maven `./mvnw verify` on JDK 21 and the Python tests) can run anywhere. The Frictional container test is checked with the manual container method (network disconnected and confirmed off), because Frictional's own network-off check fails on Docker Desktop.
 - Lifecycle candidate (offline, run id explicit): `derive_candidate.py`, then `permute.py`, then `append_run_log.py`. Mutation checks live in `scripts/lifecycle/test_lifecycle.py` and never edit the CSV on disk.
+- Promotion: after an audit, Atharva copies `transitions.candidate.csv` to `transitions.csv` in a separate commit; then `export_oracle.py` regenerates `decide-oracle.json`. The drift test keeps the two tables equal.
+- C5 verification: `./mvnw -B verify` (oracle, Java E2, mutation and loading tests), the Python tests (drift and oracle freshness), then `append_c5_log.py`.
 - Other workflow: not written yet.
 
 ## Output contract
@@ -64,7 +71,10 @@ Not written yet.
 - `sh scripts/check-privacy.sh` passes.
 - Every `source` locator in `frictional-run.json` points at the README line that holds its command.
 - Every number in `docs/evidence/` is produced by the script and command named in that file.
-- `python3.12 scripts/lifecycle/permute.py` exits 0 (every E2 and exhaustive ordering of F1-F5 passes against the candidate table).
+- `python3.12 scripts/lifecycle/permute.py` exits 0 (every E2 and exhaustive ordering of F1-F5 passes against the audited table).
+- The drift test passes: `transitions.csv` equals `transitions.candidate.csv`.
+- `LifecycleOracleTest` reports 0 mismatches over every oracle pair, and `test_oracle.py` passes.
+- `LifecycleExhaustiveTest` per-flow counts equal the exhaustive counts in `data/transitions/simulation-summary.json`, and `transitions.csv` has the same sha256 before and after the run.
 - Every decision row has a synthetic test that passes, and a mutation check showing that deleting the row makes it fail (`scripts/lifecycle/test_lifecycle.py`).
 - `sanitize.py` re-runs leave the fixtures byte-identical; SANITIZE-REPORT.md shows 0 secret-shaped matches.
 
@@ -76,3 +86,4 @@ Not written yet.
 
 - Stop if scripts/check-privacy.sh fails.
 - Stop if the build is not running on JDK 21.
+- Stop if the drift test fails; the table needs re-audit before any further work.

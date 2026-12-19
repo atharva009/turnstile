@@ -1,0 +1,500 @@
+{
+  "generated_by": "python3.12 scripts/lifecycle/export_oracle.py",
+  "table": "data/transitions/transitions.csv",
+  "table_sha256": "baa9a47843bbcf0c084170ed670e0d83517716a9774a2aefff8d3d97143db2cd",
+  "states": [
+    "new",
+    "created",
+    "payment_failed",
+    "paid",
+    "refunded",
+    "disputed"
+  ],
+  "event_types": [
+    "charge.dispute.created",
+    "charge.dispute.funds_withdrawn",
+    "charge.failed",
+    "charge.refund.updated",
+    "charge.refunded",
+    "charge.succeeded",
+    "charge.updated",
+    "payment_intent.created",
+    "payment_intent.payment_failed",
+    "payment_intent.succeeded",
+    "refund.created",
+    "refund.updated",
+    "turnstile.made_up.unknown_type"
+  ],
+  "unknown_type": "turnstile.made_up.unknown_type",
+  "pair_count": 78,
+  "pairs": [
+    {
+      "state": "new",
+      "event_type": "charge.dispute.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.refunded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.succeeded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "charge.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "payment_intent.created",
+      "decision": "advance",
+      "next_state": "created"
+    },
+    {
+      "state": "new",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "payment_intent.succeeded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "refund.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "new",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "charge.dispute.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "charge.failed",
+      "decision": "advance",
+      "next_state": "payment_failed"
+    },
+    {
+      "state": "created",
+      "event_type": "charge.refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "charge.refunded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "charge.succeeded",
+      "decision": "advance",
+      "next_state": "paid"
+    },
+    {
+      "state": "created",
+      "event_type": "charge.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "payment_intent.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "advance",
+      "next_state": "payment_failed"
+    },
+    {
+      "state": "created",
+      "event_type": "payment_intent.succeeded",
+      "decision": "advance",
+      "next_state": "paid"
+    },
+    {
+      "state": "created",
+      "event_type": "refund.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "created",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.dispute.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.failed",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.refunded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.succeeded",
+      "decision": "advance",
+      "next_state": "paid"
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "charge.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "payment_intent.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "payment_intent.succeeded",
+      "decision": "advance",
+      "next_state": "paid"
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "refund.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "payment_failed",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.dispute.created",
+      "decision": "advance",
+      "next_state": "disputed"
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.failed",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.refunded",
+      "decision": "advance",
+      "next_state": "refunded"
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "charge.updated",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "payment_intent.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "payment_intent.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "refund.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "paid",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.dispute.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.refund.updated",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.refunded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "charge.updated",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "payment_intent.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "payment_intent.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "refund.created",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "refund.updated",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "refunded",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.dispute.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.dispute.funds_withdrawn",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.refunded",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "charge.updated",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "payment_intent.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "payment_intent.payment_failed",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "payment_intent.succeeded",
+      "decision": "noop",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "refund.created",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "refund.updated",
+      "decision": "hold",
+      "next_state": null
+    },
+    {
+      "state": "disputed",
+      "event_type": "turnstile.made_up.unknown_type",
+      "decision": "hold",
+      "next_state": null
+    }
+  ]
+}

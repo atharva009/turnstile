@@ -122,7 +122,18 @@ Stop the database with `docker compose down`.
    python3.12 scripts/lifecycle/append_run_log.py --run-id <run_id>
    ```
 
-   The table (`data/transitions/transitions.candidate.csv`) is a candidate for review, not the final table.
+   The table (`data/transitions/transitions.candidate.csv`) is a candidate for review, not the final table. After an audit, the audited table is promoted by copying the candidate to `data/transitions/transitions.csv` in a separate commit; no script writes `transitions.csv`. `permute.py` and `simulate.py` read `transitions.csv` by default (`--table data/transitions/transitions.candidate.csv` reads the candidate).
+
+11. Check the Java lifecycle decision (C5) against the audited table (offline; no network, no Stripe account; can run anywhere):
+
+   ```sh
+   python3.12 scripts/lifecycle/export_oracle.py
+   ./mvnw -B verify
+   python3.12 -m unittest discover -s scripts -p 'test_*.py'
+   python3.12 scripts/lifecycle/append_c5_log.py
+   ```
+
+   `export_oracle.py` writes `data/transitions/decide-oracle.json` from `transitions.csv`. `./mvnw -B verify` runs the differential test against that oracle, every ordering of flows F1–F5 through the Java decision, a mutation check and the table-loading tests. The Python tests include the drift test (`transitions.csv` must equal the candidate) and a check that the oracle is up to date.
 
 ## How I validated it
 

@@ -49,6 +49,13 @@ python3.12 scripts/lifecycle/derive_candidate.py --run-id <run_id>   # table, st
 python3.12 scripts/lifecycle/simulate.py --flow F3 --order arrival  # one purchase, step by step
 python3.12 scripts/lifecycle/permute.py                              # E2 + exhaustive; exit 1 on failure
 python3.12 scripts/lifecycle/append_run_log.py --run-id <run_id>     # RUN_LOG.md entry
+
+# C5 in Java (offline). Oracle export, then the build runs the differential test,
+# Java E2 over every ordering of F1-F5, the mutation check and the loading tests.
+python3.12 scripts/lifecycle/export_oracle.py                       # data/transitions/decide-oracle.json
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" ./mvnw -B verify       # Java tests on JDK 21
+python3.12 -m unittest discover -s scripts -p 'test_*.py'          # includes the drift and oracle tests
+python3.12 scripts/lifecycle/append_c5_log.py                       # RUN_LOG.md entry from the test reports
 ```
 
 Other commands: not written yet.
@@ -62,6 +69,10 @@ Other commands: not written yet.
 - `data/transitions/transitions.candidate.csv` (state_before,event_type,state_after,kind,evidence,confidence), `data/transitions/states.json`, `docs/evidence/TRANSITIONS-CANDIDATE.md`; candidate only, not the final table.
 - `docs/evidence/SIMULATION.md` and `data/transitions/simulation-summary.json`: permutation results (E2 and exhaustive), table row counts (observed, inferred, added by a decision), the observed-rows-only exhaustive results, and the validation-limits statement (D18); plus one `RUN_LOG.md` entry per simulation run.
 - Rows added by Step 21 audit decisions carry `confidence=inferred` and `evidence=decision:D<n>`; each has a synthetic (not captured) test in `scripts/lifecycle/test_lifecycle.py`.
+- `data/transitions/transitions.csv`: the audited table, promoted by Atharva by copying the candidate; no script writes it. The build copies it and `states.json` onto the classpath as `turnstile/transitions.csv` and `turnstile/states.json`.
+- `data/transitions/decide-oracle.json`: the decision for every state × fixture event type (plus one unknown type), exported from `transitions.csv`.
+- `target/lifecycle-e2-java.json` (build output, not committed): Java E2 counts per flow, the mutation result and the CSV sha256 before and after.
+- C5 (`io.github.atharva009.turnstile.lifecycle.Lifecycle`): `decide(state, eventType)` returns `Advance(nextState)`, `Noop` or `Hold`. The table loads at startup; an invalid table fails startup naming the row.
 - Gateway outputs: not written yet.
 
 ## Notes for the order service and operators
@@ -74,6 +85,10 @@ Other commands: not written yet.
 ### Drift: run-spec source locators
 
 frictional-run.json cites README line numbers, so editing the README without updating the spec makes those citations point at the wrong lines.
+
+### Drift: candidate vs audited table
+
+If the generator's output (`transitions.candidate.csv`) changes after an audit, `transitions.csv` no longer reflects what the generator proposes. Caught by the drift test (`scripts/lifecycle/test_drift.py`). Recovery: re-audit, then re-promote by copying the candidate to `transitions.csv` in a separate commit.
 
 ### Drift
 

@@ -124,6 +124,36 @@
                 </executions>
             </plugin>
             <plugin>
+                <!-- The audited transition table and its states live in data/transitions/
+                     (one source of truth). They are copied onto the classpath as
+                     turnstile/transitions.csv and turnstile/states.json at build time,
+                     never into src/. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>transition-table-on-classpath</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/turnstile</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/data/transitions</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>transitions.csv</include>
+                                        <include>states.json</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>

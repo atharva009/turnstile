@@ -4,7 +4,7 @@
 Usage (from the repository root, after derive_candidate.py and permute.py):
     python3.12 scripts/lifecycle/append_run_log.py --run-id <run_id>
 
-The result line is computed from data/transitions/transitions.candidate.csv
+The result line is computed from data/transitions/transitions.csv (the audited table)
 and data/transitions/simulation-summary.json; the commit comes from
 `git rev-parse HEAD`; the date is today's UTC date.
 Standard library only; Python 3.10+.
@@ -18,9 +18,10 @@ import os
 import subprocess
 import sys
 
-TABLE = os.path.join("data", "transitions", "transitions.candidate.csv")
+TABLE = os.path.join("data", "transitions", "transitions.csv")
 SUMMARY = os.path.join("data", "transitions", "simulation-summary.json")
 REPORTS = (
+    "data/transitions/transitions.csv",
     "data/transitions/transitions.candidate.csv",
     "data/transitions/states.json",
     "docs/evidence/TRANSITIONS-CANDIDATE.md",
@@ -57,7 +58,7 @@ def main(argv=None):
         "- **Command:** `python3.12 scripts/lifecycle/derive_candidate.py --run-id %s`, then `%s`" % (
             args.run_id, summary["command"]),
         "- **Commit:** `%s`" % commit,
-        "- **Result:** candidate table %d rows (%d observed, %d inferred), initial state `%s`; seed %d; "
+        "- **Result:** table `data/transitions/transitions.csv` %d rows (%d observed, %d inferred), initial state `%s`; seed %d; "
         "E2 passes %s; exhaustive passes %s" % (len(rows), observed, len(rows) - observed,
                                                 summary["initial_state"], summary["seed"], part("e2"),
                                                 part("exhaustive")),
