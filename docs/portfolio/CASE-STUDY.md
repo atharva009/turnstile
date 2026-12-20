@@ -111,3 +111,6 @@ Claude Code wrote the code, scripts and tests and ran the checks; Claude planned
 ## Demo
 
 - Repository: [github.com/atharva009/turnstile](https://github.com/atharva009/turnstile)
+- Pull request: [https://github.com/atharva009/turnstile/pull/1](https://github.com/atharva009/turnstile/pull/1)
+- Live run transcript (redacted): [HONEST-RUN-TERMINAL.md](../evidence/HONEST-RUN-TERMINAL.md)
+- Video: [explainer video](https://youtu.be/8j9wq3TmsTY)
