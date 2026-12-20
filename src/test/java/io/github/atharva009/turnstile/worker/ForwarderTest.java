@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +54,31 @@ class ForwarderTest {
         assertThat(d.eventId()).isEqualTo(event.eventId());
         assertThat(d.type()).isEqualTo("payment_intent.created");
         assertThat(d.bodySha256()).isEqualTo(M4Inputs.sha256(event.bytes()));
+    }
+
+    @Test
+    void recordFileKeepsOneJsonLinePerDeliveryAcrossRestarts(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path file = dir.resolve("deliveries.jsonl");
+        stub.setRecordFile(file);
+        forwarder.deliver(event.eventId(), event.bytes());
+        stub.close();
+        // A second stub process appends to the same file (the honest run's outage restart).
+        try (StubOrderService second = StubOrderService.startEphemeral(SECRET)) {
+            second.setRecordFile(file);
+            new Forwarder(second.url(), SECRET, T, Clock.systemUTC()).deliver(event.eventId(), event.bytes());
+        }
+        List<String> lines = java.nio.file.Files.readAllLines(file);
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var first = mapper.readTree(lines.get(0));
+        System.out.printf("Stub record file: %d lines; first %s%n", lines.size(), lines.get(0));
+        assertThat(lines).hasSize(2);
+        assertThat(first.get("event_id").asText()).isEqualTo(event.eventId());
+        assertThat(first.get("type").asText()).isEqualTo("payment_intent.created");
+        assertThat(first.get("purchase_key").asText()).startsWith("pi_");
+        assertThat(first.get("arrival_epoch_ms").asLong()).isPositive();
+        assertThat(mapper.readTree(lines.get(1)).get("duplicate_in_process").asBoolean()).isFalse();
+        stub = StubOrderService.startEphemeral(SECRET); // for tearDown
     }
 
     @Test

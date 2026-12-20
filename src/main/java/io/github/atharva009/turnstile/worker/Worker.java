@@ -23,6 +23,11 @@ import org.springframework.context.SmartLifecycle;
 public final class Worker implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(Worker.class);
+    /**
+     * One DEBUG line per send ("send event=&lt;id&gt; nanos=&lt;System.nanoTime()&gt;"), off by default.
+     * The honest run enables it to measure sends per 1-s window from outside the process.
+     */
+    private static final Logger sendLog = LoggerFactory.getLogger("io.github.atharva009.turnstile.worker.sends");
 
     private final WorkerRepository repo;
     private final Forwarder forwarder;
@@ -89,6 +94,7 @@ public final class Worker implements SmartLifecycle {
                 WorkerRepository.ClaimResult r = repo.claim(workerId);
                 if (r instanceof WorkerRepository.Claimed c) {
                     long sendNanos = sendLimiter.acquire(); // immediately before the HTTP call (D31)
+                    sendLog.debug("send event={} nanos={}", c.eventId(), sendNanos);
                     Forwarder.Outcome outcome = forwarder.deliver(c.eventId(), c.body());
                     WorkerRepository.Completion completion = repo.complete(c, outcome);
                     listener.onDelivery(c.eventId(), grantNanos, sendNanos, outcome, completion);

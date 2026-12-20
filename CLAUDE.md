@@ -10,7 +10,14 @@ Not written yet.
 
 ## Phase gates
 
-Not written yet.
+Honest run (`scripts/honest_run/honest_run.sh <run_id> [--publish]`, Phase M5a). On any gate failure the script stops, stops everything it started (bounded), exports the database if it was up, writes the report with the failure and a RUN_LOG.md entry, and exits non-zero. An interrupt or an unexpected command failure takes the same path, recorded as a failure of the phase in progress.
+
+1. Preflight: `scripts/check-privacy.sh` passes; Stripe CLI in TEST mode (`stripe get /v1/balance` gives livemode=false); Docker running; JDK 21; ports 18080/18090/55432 free (overridable: HONEST_APP_PORT, HONEST_STUB_PORT, HONEST_DB_PORT); no docker volume for the run's compose project; a fresh run id (checked by the wrapper before anything is written; a used run id exits 2 with no report).
+2. Start: jar built; PostgreSQL up within 60 s (compose project `turnstile-honest-<run_id>`, fresh volume, generated password); webhook secret from `stripe listen --print-secret`; stub answers within 60 s; app health UP within 120 s; `stripe listen` prints Ready within 60 s.
+3. Flows: `scripts/capture/run_flows.sh` (CAPTURE_DIR = the run dir) exits 0 and F1-F6 report outcome ok.
+4. Breaks: each of a-d could be carried out (failure: no delivered F1 event to re-post, B1 not created, B1's first event not at attempt >= 1 within 120 s, stub not back within 60 s). Whether each gave the expected result is judged in the report, not at the gate.
+5. Settle: no pending row and no lease within 300 s (HONEST_SETTLE_TIMEOUT).
+6-9. On exit: `report.py` (audit, metrics, draft "could not know" section), `append_honest_log.py`, `docker compose down -v`, leftover-port check; `--publish` copies the report and transcript to docs/evidence/. Exit 0 only if every gate and check passes.
 
 ## Primary stored tools
 
@@ -54,6 +61,7 @@ Not written yet.
 - `scripts/m4/append_m4_log.py`: one RUN_LOG.md entry for a worker verification run (surefire reports, `target/m4/`, `target/mutation-results.txt`).
 - `scripts/e6/run_e6.sh [R] [seconds]`: E6 for 60 s by default (not in the suite; for the honest run).
 - `scripts/mutation/run_mutations.sh` now also runs M2 (claim due filter removed -> `WorkerClaimTest` fails) and M3 (a transition row deleted from the temp copy's table -> `EndToEndTest` fails), and checks the working tree's `transitions.csv` sha256 before and after.
+- Honest run (Phase M5a): `scripts/honest_run/honest_run.sh <run_id> [--publish]`. **Must be run by Atharva from a normal user terminal** (network, Docker, Stripe CLI test-mode login); Claude does not run it. Helpers: `scripts/honest_run/tools.py` (redact, sign, wrong-mode, note, b64decode, now-ms), `report.py` (report and `summary.json` from a run dir), `append_honest_log.py --run-id <run_id>` (RUN_LOG.md entry). Offline tests: `scripts/honest_run/test_honest_run.py` (synthetic run dirs; each plausibility check passes on a good state and fails on a planted bad one; the redactor masks whsec_/sk_/rk_/pk_ values and keeps prose prefixes).
 - Python tests (offline; can run anywhere, including Claude Code's environment and the audit container):
 
   ```sh
@@ -70,6 +78,7 @@ Not written yet.
 - C5 verification: `./mvnw -B verify` (oracle, Java E2, mutation and loading tests), the Python tests (drift and oracle freshness), then `append_c5_log.py`.
 - Ingest verification (M2): `./mvnw -B verify` (schema, E1, E3, E5, E7, 413, wrong mode, sticky admission), then `scripts/mutation/run_mutations.sh`, then `python3.12 scripts/ingest/append_m2_log.py`. Failure injection uses test-only configuration only; there is no failure switch in shipped code.
 - Worker verification (M4): `/usr/bin/time -p -o target/m4/verify-time.txt ./mvnw -B verify`, then `scripts/mutation/run_mutations.sh`, then `python3.12 scripts/m4/write_baseline.py`, then `python3.12 scripts/m4/append_m4_log.py`. The worker is disabled (`turnstile.worker.enabled=false`) in the ingest and startup tests; worker tests set their own stub URL and test-only delivery secret.
+- Honest run (M5a): Atharva runs `scripts/honest_run/honest_run.sh <run_id>` in a normal user terminal and reports the run id; the run writes its own report, transcript and RUN_LOG.md entry. Claude builds and tests the offline parts only (bash -n, `test_honest_run.py`) and never runs the live script, `stripe listen` or a Stripe API call.
 - Other workflow: not written yet.
 
 ## Output contract

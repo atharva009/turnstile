@@ -30,7 +30,7 @@ import javax.crypto.spec.SecretKeySpec;
  *
  * <pre>
  *   TURNSTILE_DELIVERY_SECRET=... java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java \
- *       [--port 8090] [--mode none|down|error500|slow|drop_after_process] [--slow-ms 5000]
+ *       [--port 8090] [--mode none|down|error500|slow|drop_after_process] [--slow-ms 5000] [--record-file PATH]
  * </pre>
  *
  * POST any path: verifies X-Turnstile-Signature (t=&lt;ts&gt;,v1=&lt;hex HMAC-SHA256 over
@@ -77,6 +77,7 @@ public final class StubOrderService implements AutoCloseable {
     private long badSignatures;
     private long faulted;
     private boolean verbose;
+    private java.io.Writer recordFile;
 
     public StubOrderService(int port, String secret, Duration tolerance, Clock clock) throws IOException {
         if (secret == null || secret.isEmpty()) {
@@ -109,6 +110,13 @@ public final class StubOrderService implements AutoCloseable {
     public void close() {
         server.stop(0);
         ((java.util.concurrent.ExecutorService) server.getExecutor()).shutdownNow();
+        if (recordFile != null) {
+            try {
+                recordFile.close();
+            } catch (IOException ignored) {
+                // closing on shutdown; nothing else to do
+            }
+        }
     }
 
     public int port() {
@@ -125,6 +133,34 @@ public final class StubOrderService implements AutoCloseable {
 
     public void setSlowDelay(Duration d) {
         this.slowDelay = d;
+    }
+
+    /**
+     * Appends one JSON line per processed delivery to {@code path} (created if missing),
+     * so the records survive a restart of the stub (the honest run's outage test):
+     * {"seq", "arrival_epoch_ms", "event_id", "type", "purchase_key", "duplicate_in_process", "body_sha256"}.
+     * No secret and no body is written.
+     */
+    public void setRecordFile(java.nio.file.Path path) throws IOException {
+        this.recordFile = java.nio.file.Files.newBufferedWriter(path, StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+    }
+
+    private static String jsonString(String s) {
+        if (s == null) {
+            return "null";
+        }
+        StringBuilder b = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') {
+                b.append('\\').append(c);
+            } else if (c < 0x20) {
+                b.append(String.format("\\u%04x", (int) c));
+            } else {
+                b.append(c);
+            }
+        }
+        return b.append('"').toString();
     }
 
     /** Forgets every delivery and count (the mode is kept). */
@@ -275,6 +311,17 @@ public final class StubOrderService implements AutoCloseable {
             Delivery d = new Delivery(deliveries.size() + 1L, arrivalNanos, arrivalMillis, eventId, type, key,
                     duplicate, sha256(body));
             deliveries.add(d);
+            if (recordFile != null) {
+                try {
+                    recordFile.write("{\"seq\":" + d.seq() + ",\"arrival_epoch_ms\":" + d.arrivalEpochMillis()
+                            + ",\"event_id\":" + jsonString(d.eventId()) + ",\"type\":" + jsonString(d.type())
+                            + ",\"purchase_key\":" + jsonString(d.purchaseKey()) + ",\"duplicate_in_process\":"
+                            + d.duplicate() + ",\"body_sha256\":" + jsonString(d.bodySha256()) + "}\n");
+                    recordFile.flush();
+                } catch (IOException e) {
+                    System.err.println("stub: could not write the record file: " + e);
+                }
+            }
             return d;
         }
     }
@@ -500,14 +547,16 @@ public final class StubOrderService implements AutoCloseable {
         int port = 8090;
         Mode mode = Mode.NONE;
         long slowMs = 5000;
+        String recordPath = null;
         for (int a = 0; a < args.length; a++) {
             switch (args[a]) {
                 case "--port" -> port = Integer.parseInt(args[++a]);
                 case "--mode" -> mode = Mode.valueOf(args[++a].toUpperCase(Locale.ROOT));
                 case "--slow-ms" -> slowMs = Long.parseLong(args[++a]);
+                case "--record-file" -> recordPath = args[++a];
                 default -> {
                     System.err.println("usage: java StubOrderService.java [--port N] "
-                            + "[--mode none|down|error500|slow|drop_after_process] [--slow-ms N]");
+                            + "[--mode none|down|error500|slow|drop_after_process] [--slow-ms N] [--record-file PATH]");
                     System.exit(2);
                 }
             }
@@ -521,6 +570,9 @@ public final class StubOrderService implements AutoCloseable {
         stub.setMode(mode);
         stub.setSlowDelay(Duration.ofMillis(slowMs));
         stub.verbose = true;
+        if (recordPath != null) {
+            stub.setRecordFile(java.nio.file.Path.of(recordPath));
+        }
         stub.start();
         System.out.printf("stub order service on http://127.0.0.1:%d/ (mode %s); GET /stats for counts%n",
                 stub.port(), mode.name().toLowerCase(Locale.ROOT));

@@ -78,6 +78,14 @@ python3.12 scripts/m4/append_m4_log.py                              # RUN_LOG.md
 # E6, full 60 s (5 x R events/s; about 5 minutes; not in the suite). Laptop measurement.
 JAVA_HOME="$(/usr/libexec/java_home -v 21)" scripts/e6/run_e6.sh 20 60
 
+# Honest run: live, Stripe TEST mode. Needs a normal user terminal, network, Docker,
+# a Stripe CLI test-mode login, JDK 21 and python3.12. New run id each time. Exits 0
+# only if every gate and check passes; on a gate failure it stops, cleans up and still
+# writes the report. --publish copies the report and transcript to docs/evidence/.
+scripts/honest_run/honest_run.sh <run_id> [--publish]
+# Its report generator, redactor and helpers are tested offline (synthetic data):
+python3.12 -m unittest discover -s scripts -p 'test_*.py'
+
 # Stub order service for a demo (one JDK-only file; the tests use the same class).
 # The secret comes from the environment only and is never printed.
 TURNSTILE_DELIVERY_SECRET=<same value as the app> \
@@ -107,6 +115,8 @@ Other commands: not written yet.
 - `event_queue` row changes by the worker: `delivered` + `delivered_at` on ok; `attempt + 1` and `next_attempt_at` = now + backoff on a failure (reason `order service unreachable` from attempt 8, status stays `pending`); `held` with `premature: awaiting predecessor` (lifecycle hold) or `purchase never admitted` (purchase not admitted yet); the H sweeper's `unplaceable: machine suspect` / `purchase never admitted`.
 - `purchases.current_state` advanced by the outcome transaction; lease columns (`claimed_by`, `lease_expires_at`, `claim_version`) set by the claim and cleared by the outcome.
 - Counter `worker.lease_lost` (Micrometer; not exposed over HTTP, only `health` is). Warning logs: `order service unreachable: ...` (attempt >= 8), `unplaceable: machine suspect: ...` (sweeper), `lease lost on purchase ...`.
+- Honest run (`scripts/honest_run/honest_run.sh <run_id>`): `reports/honest-run-<run_id>.md` (phase gates, flows, break attempts a-e, plausibility audit with PASS/FAIL and numbers, metric readout, and a "What the machine could not know" section marked as a draft for Atharva) and `reports/honest-run-<run_id>-terminal.txt` (redacted transcript), both gitignored; with `--publish`, `docs/evidence/HONEST-RUN.md` and `docs/evidence/HONEST-RUN-TERMINAL.md`; one `RUN_LOG.md` entry per run (pass or fail); run data in `data/private/honest-runs/<run_id>/` (gitignored): `meta.json`, `phases.jsonl`, `db.json` (export of `event_queue` and `purchases`), `stub-deliveries.jsonl`, `app.log` and `listen.log` and `stub.log` (redacted), `access/access.log` (Tomcat access log: method, path, status, microseconds), `manifest.json`, `b1.json`, `breaks.jsonl`, `settle.json`, `summary.json`.
+- Worker DEBUG log line per send, off by default: `send event=<id> nanos=<System.nanoTime()>` (logger `io.github.atharva009.turnstile.worker.sends`); the honest run enables it to count sends per 1-s window.
 - `target/m4/*.json` (build output): E1/E2 end-to-end and naive-baseline counts, E4 latency percentiles and E6 window counts (laptop measurements, with the machine); `docs/evidence/BASELINE.md` (from `write_baseline.py`).
 
 ## Notes for the order service and operators

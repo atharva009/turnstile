@@ -168,7 +168,18 @@ Stop the database with `docker compose down`.
    TURNSTILE_DELIVERY_SECRET=<same value as the app> java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java --port 8090 --mode none
    ```
 
-   `--mode` is one of `none`, `down` (503), `error500`, `slow` (waits `--slow-ms`, default 5000, then answers), `drop_after_process` (processes, then drops the connection). Point the app at it with `TURNSTILE_ORDER_SERVICE_URL=http://127.0.0.1:8090/orders/stripe-events`. The tests use this same class in-process.
+   `--mode` is one of `none`, `down` (503), `error500`, `slow` (waits `--slow-ms`, default 5000, then answers), `drop_after_process` (processes, then drops the connection). `--record-file PATH` appends one JSON line per delivery. Point the app at it with `TURNSTILE_ORDER_SERVICE_URL=http://127.0.0.1:8090/orders/stripe-events`. The tests use this same class in-process.
+
+15. Honest run: the whole system live against Stripe TEST mode, with deliberate break attempts (needs a normal user terminal, network, Docker running and a Stripe CLI test-mode login; JDK 21 and python3.12). Pick a new run id each time:
+
+   ```sh
+   scripts/honest_run/honest_run.sh <run_id>
+   scripts/honest_run/honest_run.sh <run_id> --publish
+   ```
+
+   It checks the privacy gate, the Stripe test mode (balance `livemode=false`), Docker, JDK 21 and free ports (18080 app, 18090 stub, 55432 PostgreSQL); builds the jar; starts a fresh PostgreSQL (its own docker compose project and volume), the stub order service, the app (test mode, worker on, R = 20) and `stripe listen`; creates new PaymentIntents for flows F1-F6; makes four break attempts (tampered signature, duplicate, order-service outage with flow B1, wrong mode); waits until nothing is pending; then writes `reports/honest-run-<run_id>.md` and a redacted transcript `reports/honest-run-<run_id>-terminal.txt` (both gitignored), appends a `RUN_LOG.md` entry and stops everything. Run data stays in `data/private/honest-runs/<run_id>/` (gitignored). `--publish` also copies the report and transcript to `docs/evidence/HONEST-RUN.md` and `docs/evidence/HONEST-RUN-TERMINAL.md`. It exits 0 only if every gate and every check passes. From an automated agent's environment `stripe listen` could not reach local ports, so run it yourself.
+
+   Its offline parts are tested with synthetic data: `python3 -m unittest discover -s scripts -p 'test_*.py'` (step 8).
 
 ## How I validated it
 

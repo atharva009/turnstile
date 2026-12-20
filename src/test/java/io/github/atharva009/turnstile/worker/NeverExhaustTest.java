@@ -30,7 +30,8 @@ import org.springframework.test.context.TestPropertySource;
         "turnstile.worker.poll-interval=5ms",
         "turnstile.worker.backoff.base=20ms",
         "turnstile.worker.backoff.max=100ms",
-        "turnstile.worker.unreachable-after-attempts=8"})
+        "turnstile.worker.unreachable-after-attempts=8",
+        "logging.level.io.github.atharva009.turnstile.worker.sends=DEBUG"})
 @ExtendWith(OutputCaptureExtension.class)
 class NeverExhaustTest extends WorkerTestBase {
 
@@ -78,6 +79,8 @@ class NeverExhaustTest extends WorkerTestBase {
         assertThat(recovered.get("delivered")).isEqualTo(true);
         assertThat(STUB.uniqueSideEffects()).isEqualTo(1);
         assertThat(output.getAll()).contains("order service unreachable: event " + id);
+        // The send log line the honest run reads (enabled here by a logging level, off by default).
+        assertThat(output.getAll()).containsPattern("send event=" + id + " nanos=-?\\d+");
         // Attempts 1-7 log nothing: the warning starts at the threshold.
         assertThat(output.getAll()).doesNotContain("failed attempt 7 ");
     }

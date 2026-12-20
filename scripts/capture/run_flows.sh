@@ -19,7 +19,9 @@ set -euo pipefail
 
 RUN_ID="${1:?usage: run_flows.sh <run_id>}"
 PY="${PYTHON:-python3.12}"
-CAPTURE_DIR="data/private/captures/${RUN_ID}"
+# CAPTURE_DIR may be set by the caller (the honest run writes its manifest under
+# data/private/honest-runs/<run_id>/); the capture run uses the default.
+CAPTURE_DIR="${CAPTURE_DIR:-data/private/captures/${RUN_ID}}"
 FLOW_LINES="${CAPTURE_DIR}/.manifest-lines.jsonl"
 export STRIPE_NO_AUTO_UPDATE=1
 
