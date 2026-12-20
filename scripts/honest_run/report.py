@@ -49,11 +49,18 @@ ACCESS_LINE = re.compile(r"^(\S+) (\S+) (\d{3}) (\d+)\s*$")
 
 # ---------------------------------------------------------------- loading
 
+UNREADABLE = []  # files that exist but do not parse; listed in the report, treated as missing
+
+
 def _json(path, default=None):
     if not os.path.exists(path):
         return default
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (ValueError, OSError):
+        UNREADABLE.append(os.path.basename(path))
+        return default
 
 
 def _jsonl(path):
@@ -63,11 +70,15 @@ def _jsonl(path):
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             if line.strip():
-                out.append(json.loads(line))
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    UNREADABLE.append("%s (a line)" % os.path.basename(path))
     return out
 
 
 def load_run(run_dir):
+    del UNREADABLE[:]
     d = {"run_dir": run_dir}
     d["meta"] = _json(os.path.join(run_dir, "meta.json"), {})
     d["phases"] = _jsonl(os.path.join(run_dir, "phases.jsonl")) or []
@@ -77,6 +88,7 @@ def load_run(run_dir):
     d["b1"] = _json(os.path.join(run_dir, "b1.json"))
     d["breaks"] = _jsonl(os.path.join(run_dir, "breaks.jsonl")) or []
     d["settle"] = _json(os.path.join(run_dir, "settle.json"))
+    d["unreadable"] = list(UNREADABLE)
     app_log = os.path.join(run_dir, "app.log")
     d["sends"] = None
     if os.path.exists(app_log):
@@ -427,10 +439,17 @@ def render(d, plaus, breaks, mets, overall):
             "`scripts/honest_run/honest_run.sh %s`). Every number below names the file it comes from; "
             "nothing is entered by hand." % (d["run_dir"], meta.get("run_id", "<run_id>")), ""]
     out += ["- Overall: **%s**" % overall,
-            "- Stripe mode: test (checked in preflight: balance livemode=false)",
+            "- Termination: %s; last phase reached: %s (meta.json)" % (meta.get("termination", "not recorded"),
+                                                                        meta.get("last_phase", "not recorded")),
+            "- Stripe mode: %s" % ("test (checked in preflight: balance livemode=false)"
+                                    if any(p.get("phase") == "preflight" and p.get("status") == "pass"
+                                           for p in d["phases"]) else "not confirmed (preflight did not pass)"),
             "- R: %s sends per second; rate margin %s" % (meta.get("rate_R"), meta.get("rate_margin")),
             "- Started: %s; finished: %s" % (meta.get("started_at"), meta.get("finished_at", "not recorded")),
-            "- Laptop run: timings depend on this machine and network.", ""]
+            "- Laptop run: timings depend on this machine and network."]
+    if d.get("unreadable"):
+        out.append("- Unreadable files (treated as missing): %s" % ", ".join(d["unreadable"]))
+    out.append("")
     out += ["## Phase gates (phases.jsonl)", ""]
     if not d["phases"]:
         out.append("- no phase recorded")
@@ -478,8 +497,15 @@ def build(run_dir):
     mets = metrics(d)
     phases_ok = bool(d["phases"]) and all(p.get("status") == "pass" for p in d["phases"])
     checks_ok = all(c["result"] == "PASS" for c in plaus + breaks)
-    overall = "PASS" if phases_ok and checks_ok else "FAIL"
-    summary = {"run_id": d["meta"].get("run_id"), "overall": overall,
+    termination = d["meta"].get("termination", "not recorded")
+    if termination.startswith(("interrupted", "killed")):
+        overall = "INTERRUPTED"
+    elif phases_ok and checks_ok and termination == "completed":
+        overall = "PASS"
+    else:
+        overall = "FAIL"
+    summary = {"run_id": d["meta"].get("run_id"), "overall": overall, "termination": termination,
+               "last_phase": d["meta"].get("last_phase", "not recorded"),
                "phases": [{"phase": p.get("phase"), "status": p.get("status")} for p in d["phases"]],
                "checks": [{"name": c["name"], "result": c["result"]} for c in breaks + plaus],
                "metrics": mets}

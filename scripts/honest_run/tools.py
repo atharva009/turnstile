@@ -38,13 +38,19 @@ def redact_line(line):
 
 def cmd_redact(args):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # a closed terminal must not cut the transcript short
     out = None
     if len(args) == 2 and args[0] == "--out":
         out = open(args[1], "a", encoding="utf-8")
+    terminal_ok = True
     for line in sys.stdin:
         clean = redact_line(line)
-        sys.stdout.write(clean)
-        sys.stdout.flush()
+        if terminal_ok:
+            try:
+                sys.stdout.write(clean)
+                sys.stdout.flush()
+            except OSError:  # the terminal went away (SIGHUP): keep writing the transcript file
+                terminal_ok = False
         if out:
             out.write(clean)
             out.flush()

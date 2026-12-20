@@ -46,7 +46,9 @@ def main(argv=None):
         "- **Command:** `scripts/honest_run/honest_run.sh %s%s`" % (args.run_id,
                                                                     " --publish" if meta.get("publish") else ""),
         "- **Commit:** `%s`%s" % (commit, " (plus %d uncommitted paths in the working tree)" % dirty if dirty else ""),
-        "- **Result:** %s; phases: %s" % (summary["overall"], phases),
+        "- **Result:** %s (termination: %s; last phase reached: %s); phases: %s" % (
+            summary["overall"], summary.get("termination", "not recorded"), summary.get("last_phase", "not recorded"),
+            phases),
         "- **Checks:**",
     ] + checks + ["- **Metrics:**"] + mets + [
         "- **Report path:** `reports/honest-run-%s.md`, `reports/honest-run-%s-terminal.txt`, `%s/`" % (

@@ -88,7 +88,8 @@ def synthetic_run():
     access = "\n".join(["POST /webhooks/stripe 200 %d" % (2000 + 100 * i) for i in range(rows + 1)]
                        + ["POST /webhooks/stripe 400 900", "GET /actuator/health 200 300"]) + "\n"
     return {
-        "meta.json": {"run_id": "SYN", "rate_R": 20, "rate_margin": 0.9, "started_at": "synthetic"},
+        "meta.json": {"run_id": "SYN", "rate_R": 20, "rate_margin": 0.9, "started_at": "synthetic",
+                      "termination": "completed", "last_phase": "settle"},
         "phases.jsonl": phases,
         "db.json": {"events": events, "purchases": purchases},
         "stub-deliveries.jsonl": stub,
@@ -108,7 +109,7 @@ def write_run(files, d):
         with open(path, "w", encoding="utf-8") as fh:
             if name.endswith(".jsonl"):
                 fh.write("".join(json.dumps(r) + "\n" for r in content))
-            elif name.endswith(".json"):
+            elif name.endswith(".json") and not isinstance(content, str):
                 json.dump(content, fh)
             else:
                 fh.write(content)
@@ -217,6 +218,31 @@ class SyntheticRunTests(unittest.TestCase):
         self.assertIn("app.log missing", text)
         self.assertEqual(self.find(summary, "c. order-service outage"), "FAIL")  # no rows to confirm delivery
         self.assertIn("duplicates suppressed at ingest (200 responses - rows): not measured", text)
+
+    def test_interrupted_run_is_marked_interrupted(self):
+        files = synthetic_run()
+        files["meta.json"]["termination"] = "interrupted (SIGINT)"
+        files["meta.json"]["last_phase"] = "start"
+        text, summary = self.build(files)
+        self.assertEqual(summary["overall"], "INTERRUPTED")
+        self.assertEqual((summary["termination"], summary["last_phase"]), ("interrupted (SIGINT)", "start"))
+        self.assertIn("Termination: interrupted (SIGINT); last phase reached: start", text)
+
+    def test_failed_termination_is_not_pass(self):
+        files = synthetic_run()
+        files["meta.json"]["termination"] = "failed"
+        _, summary = self.build(files)
+        self.assertEqual(summary["overall"], "FAIL")
+
+    def test_empty_or_corrupt_files_are_reported_not_fatal(self):
+        files = synthetic_run()
+        files["db.json"] = ""              # e.g. an export that produced nothing
+        files["settle.json"] = "{not json"
+        files["breaks.jsonl"] = []
+        text, summary = self.build({k: v for k, v in files.items()})
+        self.assertEqual(summary["overall"], "FAIL")
+        self.assertIn("Unreadable files (treated as missing): db.json, settle.json", text)
+        self.assertIn("db.json missing", text)
 
     def test_unsettled_run_fails(self):
         files = synthetic_run()
