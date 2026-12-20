@@ -61,7 +61,7 @@ Run every command from the repository root.
   ```
 
 - Ethics gate, privacy half: `sh scripts/check-privacy.sh` (secret-shaped values, .env files, data/private in tracked or staged files).
-- Ethics gate, honesty half: `python3.12 scripts/check-honesty.py` (every number in README.md "How I validated it" and docs/ATTESTATION.md cites a record file that contains it; `<!-- source: PATH -->` marks the source of a copied table; tests in `scripts/test_check_honesty.py`).
+- Ethics gate, honesty half: `python3.12 scripts/check-honesty.py` (every number in README.md "How I validated it", docs/ATTESTATION.md and docs/portfolio/CASE-STUDY.md cites a record file that contains it; `<!-- source: PATH -->` marks the source of a copied table; tests in `scripts/test_check_honesty.py`).
 - Mutations: `scripts/mutation/run_mutations.sh` (M1 no `ON CONFLICT` -> IngestE1Test fails; M2 no claim due filter -> WorkerClaimTest fails; M3 a transition row deleted in a temp copy -> EndToEndTest fails; checks the working tree's transitions.csv sha256 before and after; writes `target/mutation-results.txt`).
 - Frictional audit (Frictional cloned to /tmp/frictional; a new output folder each time):
 

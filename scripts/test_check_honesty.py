@@ -96,6 +96,21 @@ class HonestyGateTests(unittest.TestCase):
         code, out = self.run_on("1000 events (docs/evidence/E.md).")
         self.assertEqual(code, 0, out)
 
+    def test_default_targets_include_the_case_study(self):
+        self.assertIn("docs/portfolio/CASE-STUDY.md", honesty.DEFAULT_TARGETS)
+        os.makedirs(os.path.join(self.root, "docs", "portfolio"))
+        with open(os.path.join(self.root, "README.md"), "w") as fh:
+            fh.write("## How I validated it\n32 unique (docs/evidence/E.md)\n")
+        with open(os.path.join(self.root, "docs", "ATTESTATION.md"), "w") as fh:
+            fh.write("96 deliveries (docs/evidence/E.md)\n")
+        with open(os.path.join(self.root, "docs", "portfolio", "CASE-STUDY.md"), "w") as fh:
+            fh.write("p99 10.8 ms <!-- source: docs/evidence/E.md -->\nan unsourced 42\n")
+        buf = io.StringIO()
+        code = honesty.main([], root=self.root, out=buf)
+        self.assertEqual(code, 1)
+        self.assertIn("PASS docs/portfolio/CASE-STUDY.md:1", buf.getvalue())
+        self.assertIn("FAIL docs/portfolio/CASE-STUDY.md:2", buf.getvalue())
+
     def test_section_selection(self):
         with open(os.path.join(self.root, "R.md"), "w") as fh:
             fh.write("## Other\n99 unsourced\n## How I validated it\n32 unique (docs/evidence/E.md)\n## Next\n7\n")

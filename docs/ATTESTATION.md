@@ -138,5 +138,3 @@ PASS docs/ATTESTATION.md:64 numbers 500 found in RUN_LOG.md
 EXEMPT docs/ATTESTATION.md:142 (signature date)
 honesty check: all checks passed
 ```
-
-[ATHARVA: I attest that the above is accurate to the best of my knowledge. Signed: Atharva H Date: 12/19/2026] <!-- honesty-exempt: signature date -->

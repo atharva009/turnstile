@@ -5,7 +5,7 @@ Usage (from the repository root):
     python3.12 scripts/check-honesty.py [FILE[#SECTION] ...]
 
 Default targets: README.md, section "## How I validated it" (up to the next "## "
-heading), and the whole of docs/ATTESTATION.md.
+heading), the whole of docs/ATTESTATION.md, and the whole of docs/portfolio/CASE-STUDY.md.
 
 Rules, per line of a target:
   - A number is a run of digits (with optional "." or "," groups) not attached to a
@@ -33,7 +33,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_TARGETS = ["README.md#How I validated it", "docs/ATTESTATION.md"]
+DEFAULT_TARGETS = ["README.md#How I validated it", "docs/ATTESTATION.md", "docs/portfolio/CASE-STUDY.md"]
 
 PATH_RX = re.compile(r"[A-Za-z0-9_./-]+\.(?:md|jsonl|json|csv|txt|xml)(?![A-Za-z0-9])")
 CODE_PATH_RX = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|sh|java|sql|yml)(?![A-Za-z0-9])")
