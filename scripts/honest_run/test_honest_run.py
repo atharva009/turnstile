@@ -145,6 +145,9 @@ class SyntheticRunTests(unittest.TestCase):
         self.assertEqual(summary["overall"], "PASS")
         self.assertIn("What the machine could not know", text)
         self.assertIn("Draft: for Atharva to review and edit", text)
+        self.assertIn("this is a short stop, not a sustained outage", text)
+        self.assertIn("stub stopped for 5.0 s", text)
+        self.assertNotIn("retried while down", text)
         m = summary["metrics"]
         self.assertEqual(m["max sends per half-open 1-s window"], 17)  # 60 ms apart
         self.assertEqual(m["duplicates suppressed at ingest (200 responses - rows)"], 1)
@@ -205,7 +208,7 @@ class SyntheticRunTests(unittest.TestCase):
         files["breaks.jsonl"] = [b for b in files["breaks.jsonl"] if b["name"] != "wrong_mode"]
         _, summary = self.build(files)
         self.assertEqual(self.find(summary, "a. tampered signature"), "FAIL")
-        self.assertEqual(self.find(summary, "c. order-service outage"), "FAIL")
+        self.assertEqual(self.find(summary, "c. stub stopped"), "FAIL")
         self.assertEqual(self.find(summary, "d. wrong mode"), "FAIL")
 
     def test_failed_phase_and_missing_files_fail_overall(self):
@@ -216,7 +219,7 @@ class SyntheticRunTests(unittest.TestCase):
         self.assertEqual(summary["overall"], "FAIL")
         self.assertIn("db.json missing", text)
         self.assertIn("app.log missing", text)
-        self.assertEqual(self.find(summary, "c. order-service outage"), "FAIL")  # no rows to confirm delivery
+        self.assertEqual(self.find(summary, "c. stub stopped"), "FAIL")  # no rows to confirm delivery
         self.assertIn("duplicates suppressed at ingest (200 responses - rows): not measured", text)
 
     def test_interrupted_run_is_marked_interrupted(self):

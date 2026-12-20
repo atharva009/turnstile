@@ -185,7 +185,8 @@ def sends_check(d, R):
         return check(name, False, ["no 'send event=' lines in app.log: not measured"], "app.log")
     m = max_per_half_open_second([n for _, n in sends])
     return check(name, R is not None and m <= R,
-                 ["sends %d, max per half-open 1-s window %d, R %s" % (len(sends), m, R)], "app.log")
+                 ["sends %d (every delivery attempt, failed ones included), max per half-open 1-s window %d, R %s"
+                  % (len(sends), m, R)], "app.log")
 
 
 def plausibility_checks(d, table, initial):
@@ -315,7 +316,8 @@ def break_checks(d, table, initial):
                          "breaks.jsonl, stub-deliveries.jsonl"))
 
     b = by_name.get("outage")
-    title = "c. order-service outage: retried while down, delivered after recovery, legal order"
+    title = ("c. stub stopped briefly: failed delivery attempt(s), then delivery after the stub restarted, "
+             "in legal order")
     if b is None:
         out.append(missing("outage", title))
     else:
@@ -329,9 +331,13 @@ def break_checks(d, table, initial):
         ok = (key is not None and (b.get("first_event_attempt") or 0) >= 1 and b1 and rows and not before
               and len(after) == len(b1) and not illegal and final == EXPECTED_FINAL["B1"]
               and all(e["status"] == "delivered" for e in rows))
+        stopped = b.get("stopped_epoch_ms")
+        down_s = ("%.1f s" % ((restart - stopped) / 1000.0)) if stopped is not None and restart is not None \
+            else "not recorded"
         out.append(check(title, bool(ok), [
-            "stub stopped; B1 %s created; its first event reached attempt %s while the stub was down (%s s); stub "
-            "restarted" % (key, b.get("first_event_attempt"), b.get("waited_s")),
+            "stub stopped for %s; B1 %s created while it was stopped; B1's first event had %s failed delivery "
+            "attempt(s) before the restart (stopped_epoch_ms to restarted_epoch_ms); this is a short stop, not a "
+            "sustained outage" % (down_s, key, b.get("first_event_attempt")),
             "B1 deliveries %d, before the restart %d, after %d; replayed final %s, illegal steps %d; B1 rows %d, "
             "delivered %d" % (len(b1), len(before), len(after), final, len(illegal), len(rows),
                               sum(1 for e in rows if e["status"] == "delivered"))],
@@ -424,8 +430,9 @@ COULD_NOT_KNOW = [
     ("The order service's capacity. R = 20 and T = 2 s are placeholders (D30); the stub accepts everything "
      "quickly, so this run does not show what a real order service can absorb.",
      "card: Known limitation: R and T are placeholders (D30); Known limitation: receiver-side rate"),
-    ("Long outages and H. The outage here lasts seconds; retries capped at 5 minutes, the "
-     "'order service unreachable' threshold (attempt 8) and the H sweeper (1 h) are not reached.",
+    ("Long outages and H. The stub is stopped for a few seconds, long enough for one failed delivery attempt; "
+     "retries capped at 5 minutes, the 'order service unreachable' threshold (attempt 8) and the H sweeper (1 h) "
+     "are not reached.",
      "card: Order service down (D3, D19)"),
     ("Durability on this laptop: one PostgreSQL container, no backups, no restore drill.",
      "card: Database unavailable"),
@@ -462,7 +469,8 @@ def render(d, plaus, breaks, mets, overall):
         out.append("- %s: %s, outcome %s (%s)" % (flow, rec.get("payment_intent"), rec.get("outcome"),
                                                    rec.get("note")))
     if "B1" in keys:
-        out.append("- B1 (outage flow): %s, outcome %s" % (keys["B1"], (d.get("b1") or {}).get("outcome")))
+        out.append("- B1 (created while the stub was stopped): %s, outcome %s" % (keys["B1"],
+                                                                               (d.get("b1") or {}).get("outcome")))
     if not keys:
         out.append("- no flows recorded")
     out.append("")

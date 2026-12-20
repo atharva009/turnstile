@@ -4,6 +4,7 @@
 #
 # Usage (from the repository root, in a normal user terminal):
 #   scripts/honest_run/honest_run.sh <run_id> [--publish]
+#   scripts/honest_run/honest_run.sh --republish <run_id>   (report from saved data; no Stripe)
 #
 # Needs: network, Docker running, a Stripe CLI login to a test-mode sandbox,
 # JDK 21 (JAVA_HOME, or /usr/libexec/java_home on macOS), python3.12, curl, lsof.
@@ -56,6 +57,24 @@
 # HONEST_PRINT_SECRET_TIMEOUT, HONEST_SKIP_BUILD (reuse an existing jar).
 
 set -euo pipefail
+
+# --republish <run_id>: regenerate the report from a finished run's saved data (no Stripe call,
+# nothing started) and copy it to docs/evidence/HONEST-RUN.md. The transcript and RUN_LOG.md
+# are left as they are: no new run took place.
+if [ "${1:-}" = "--republish" ]; then
+  RID="${2:-}"
+  if ! [[ "$RID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    echo "usage: scripts/honest_run/honest_run.sh --republish <run_id>" >&2; exit 2
+  fi
+  cd "$(git rev-parse --show-toplevel)"
+  RDIR="${HONEST_RUNS_DIR:-data/private/honest-runs}/${RID}"
+  OUT="${HONEST_REPORTS_DIR:-reports}/honest-run-${RID}.md"
+  [ -f "${RDIR}/meta.json" ] || { echo "no saved run data in ${RDIR}" >&2; exit 2; }
+  "${PYTHON:-python3.12}" scripts/honest_run/report.py --run-dir "$RDIR" --out "$OUT"
+  cp "$OUT" docs/evidence/HONEST-RUN.md
+  echo "republished: ${OUT} -> docs/evidence/HONEST-RUN.md (from ${RDIR}; transcript and RUN_LOG.md unchanged)"
+  exit 0
+fi
 
 RUN_ID="${1:-}"
 PUBLISH=no
@@ -482,8 +501,8 @@ note "${RUN_DIR}/breaks.jsonl" duplicate "event_id=${DUP_ID}" "http=${code}" "bo
   "rows_before=${before}" "rows_after=${after}"
 echo "  ${DUP_ID}: HTTP ${code} ($(head -c 80 "${RUN_DIR}/break-b.out")); rows ${before} -> ${after}"
 
-step "break c: order-service outage (flow B1)"
-stop_group "$STUB_PGID" "$STUB_PID" "stub order service (outage)"
+step "break c: stop the stub briefly (flow B1)"
+stop_group "$STUB_PGID" "$STUB_PID" "stub order service (stopped for break c)"
 STUB_PGID=""; STUB_PID=""
 STOPPED_MS="$("$PY" "$TOOLS" now-ms)"
 step "creating B1: stripe post /v1/payment_intents (limit 30 s)"

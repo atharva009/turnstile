@@ -153,3 +153,8 @@
 - Decision: Turnstile controls the send, not the receiver's arrival times. Implement a shared sliding-window limiter immediately before the HTTP call: at most R sends in any trailing 1 s across all worker threads (record send timestamps; block until the oldest of the last R is more than 1 s old). Keep 4 threads and the 0.9 margin as headroom.
 - E6 asserts send-side ≤ R in every half-open 1-s window (strict). It also measures and REPORTS, without asserting, the stub-side max per window and the token-side max, stating that receiver-side counts include latency after the send, which Turnstile cannot control.
 - Supersedes: D25's stub-side E6 assertion (the rate margin from D25 stays).
+
+## 2026-12-19: D32. Copy-promotion gate for the transition table
+- Decision: The generator script writes only `data/transitions/transitions.candidate.csv`. I promote an audited table to `data/transitions/transitions.csv` by copying it in a separate commit (done in `8a76785`), never by renaming it. No script writes `data/transitions/transitions.csv`. A drift test compares the two files and catches divergence.
+- Reason: Copying keeps the audited candidate file and the scripts and evidence that reference it intact, separates automated generation from the human promotion gate, and relies on the drift test to prevent silent mismatch between the two files.
+- Supersedes: None (records the promotion rule already stated in `CLAUDE.md` Workflow).

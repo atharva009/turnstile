@@ -2,19 +2,31 @@
 
 ## Purpose
 
-Not written yet.
+Turnstile sits between Stripe and an order service for one-time purchases. It accepts Stripe webhooks, verifies each signature, stores every verified event exactly once before acknowledging it, and delivers each purchase's events to the order service in an order its audited lifecycle table allows: premature events are held until their predecessor is delivered, failed deliveries are retried with capped backoff without ever giving up, and sends are limited to R per second. Every rejected or held event keeps a reason in the database (`turnstile_record`).
 
 ## What it can verify
 
-Not written yet.
+- That a webhook body was signed with the endpoint secret within 300 s and matches the configured mode (D1); anything else gets 400 and no row (IngestE3SignatureTest; RUN_LOG.md).
+- That an event id is stored once: a duplicate POST writes nothing and changes nothing (D23; IngestE1Test, EndToEndTest).
+- That an event belongs to a tagged one-time purchase (`turnstile_scope=one_time` on the PaymentIntent); untagged purchases are rejected 'purchase out of scope', and so is a later tagged PaymentIntent for a purchase already out of scope (D5, D21; IngestE5ScopeTest).
+- That each delivery is a legal step from the purchase's current state in the audited table (advance or noop); otherwise the event is held (LifecycleExhaustiveTest; EndToEndTest, sampled).
+- That at most one delivery per purchase is in flight (lease, fencing by claim_version) and that sends stay within R per trailing second at the send (D31; E6RateCapTest, SendLimiterTest).
+- In the evidence: the final state per captured flow, legal delivery sequences, duplicate counts and the naive-baseline comparison (docs/evidence/SIMULATION.md, docs/evidence/BASELINE.md, docs/evidence/HONEST-RUN.md).
 
 ## What it cannot verify
 
-Not written yet.
+- Whether the order service processes a delivery correctly: a 2xx means "received", not "processed"; deduplication by `X-Stripe-Event-Id` and treating noop deliveries as stale are the order service's job (D15).
+- Whether the transition table matches Stripe on flows that were not captured (3D Secure, a decline with no retry, Checkout Sessions, refund and dispute together); the table is internally consistent on the captured flows only (validation-limits statement, docs/evidence/TRANSITIONS-CANDIDATE.md).
+- Arrival times at the order service: the rate bound holds at the send; latency after the send is outside Turnstile (D31).
+- Live-mode behaviour, long outages, and an order service's real capacity (R and T are placeholders, D30).
+- Events that never reached it: there is no recovery replay from the Stripe Events API (D2 removed C11), and a verified body that is not a usable event is not stored (D24).
 
 ## Dependencies
 
-Not written yet.
+- Runtime: JDK 21 (enforced by the build), Spring Boot 3.5.16, PostgreSQL 16 (docker compose for local runs; Flyway migrations `V1__core.sql`, `V2__raw_body.sql`), an order-service URL and a shared delivery secret when the worker is on.
+- Build and tests: the Maven wrapper (Maven 3.9.16, needs `unzip` on a clean machine), embedded PostgreSQL 16 binaries (io.zonky) for tests, Python 3.10+ standard library for the scripts. No Docker and no network for the tests after the first build.
+- Live evidence only: the Stripe CLI logged in to a test-mode sandbox, network, and Docker (capture and honest run, from a normal user terminal).
+- Data: the committed fixtures `data/fixtures/stripe/` (capture `20261219-manual-1`) and the audited table `data/transitions/transitions.csv`.
 
 ## Commands (annotated)
 
@@ -92,7 +104,16 @@ TURNSTILE_DELIVERY_SECRET=<same value as the app> \
   java src/test/java/io/github/atharva009/turnstile/stub/StubOrderService.java --port 8090 --mode none
 ```
 
-Other commands: not written yet.
+```sh
+# Ethics gate, honesty half: every number in README "How I validated it" and
+# docs/ATTESTATION.md must cite a record file that contains it. Exit 1 on any FAIL.
+python3.12 scripts/check-honesty.py
+
+# Regenerate a finished honest run's report from its saved data (no Stripe call,
+# nothing started) and copy it to docs/evidence/HONEST-RUN.md. Transcript and
+# RUN_LOG.md are left unchanged.
+scripts/honest_run/honest_run.sh --republish <run_id>
+```
 
 ## What it produces
 
@@ -137,9 +158,9 @@ frictional-run.json cites README line numbers, so editing the README without upd
 
 If the generator's output (`transitions.candidate.csv`) changes after an audit, `transitions.csv` no longer reflects what the generator proposes. Caught by the drift test (`scripts/lifecycle/test_drift.py`). Recovery: re-audit, then re-promote by copying the candidate to `transitions.csv` in a separate commit.
 
-### Drift
+### Drift: evidence vs code and documents
 
-Not written yet.
+A generated evidence file can fall behind the code that produces it, and a document can fall behind its evidence. Caught by: `test_oracle.py` (decide-oracle.json stale against transitions.csv), the drift test (above), `scripts/check-honesty.py` (a number in README "How I validated it" or docs/ATTESTATION.md that is not in its cited record), and the honest-run report, which names every source file. Recovery: rerun the generator named at the top of the evidence file (or `honest_run.sh --republish <run_id>` for a report), never hand-edit it.
 
 ### Contract violation
 
@@ -187,4 +208,4 @@ Startup fails with a message naming the setting when: `turnstile.mode` is missin
 
 ### Database unavailable
 
-Not written yet.
+If PostgreSQL is down or a commit fails, `POST /webhooks/stripe` answers 500 and stores nothing; it never answers 200 or 4xx for a storage failure, so Stripe retries the event later (E7: IngestE7DatabaseDownTest gave 500 once the database stopped; IngestE7CommitFailureTest gave 500 with 0 rows visible; RUN_LOG.md). The worker's claim and outcome transactions fail too; an outcome that cannot commit leaves the row pending under its lease, and it is retried after L once the database is back. Stripe retries for up to 3 days in live mode (DESIGN-CONTEXT section 10); an outage longer than that loses events, and no recovery replay is built (D2).

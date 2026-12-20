@@ -1,3 +1,4 @@
+Questions and table drafted by Claude; the predictions and confidence values are my own.
 # PREDICTIONS.md
 
 Pre-registered numeric predictions written **before** running the Stripe test-mode capture (flows F1–F6 in `docs/FLOWS.md`; optional F7 excluded from denominators). Do not edit a prediction or confidence percentage after the capture runs—record outcomes in the Resolution section below.
