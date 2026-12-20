@@ -1,0 +1,12 @@
+{
+  "initial_state": "new",
+  "states": {
+    "new": "No lifecycle event processed yet for this purchase (initial state).",
+    "created": "The PaymentIntent exists; no payment attempt result has been processed.",
+    "payment_failed": "The latest payment attempt was declined; the PaymentIntent can still be retried.",
+    "paid": "A payment succeeded.",
+    "refunded": "A refund was recorded against the charge. This candidate does not distinguish a full refund from a partial one (Question 2).",
+    "disputed": "A dispute was opened against the charge."
+  },
+  "generated_by": "python3.12 scripts/lifecycle/derive_candidate.py --run-id 20261219-manual-1"
+}

@@ -1,0 +1,108 @@
+{
+  "id": "evt_1UoDrO2KJXGjAeFt8uZbRDHs",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1797649142,
+  "data": {
+    "object": {
+      "id": "du_1UoDrN2KJXGjAeFtC1FKA8qL",
+      "object": "dispute",
+      "amount": 2000,
+      "balance_transaction": "txn_1UoDrO2KJXGjAeFtcIwErrqu",
+      "balance_transactions": [
+        {
+          "available_on": 1797649141,
+          "created": 1797649141,
+          "net": -3500,
+          "currency": "usd",
+          "source": "du_1UoDrN2KJXGjAeFtC1FKA8qL",
+          "reporting_category": "dispute",
+          "fee_details": [
+            {
+              "application": null,
+              "amount": 1500,
+              "type": "stripe_fee",
+              "description": "Dispute fee",
+              "currency": "usd"
+            }
+          ],
+          "amount": -2000,
+          "status": "available",
+          "balance_type": "payments",
+          "object": "balance_transaction",
+          "id": "txn_1UoDrO2KJXGjAeFtcIwErrqu",
+          "exchange_rate": null,
+          "type": "adjustment",
+          "description": "Chargeback withdrawal for ch_3UoDrL2KJXGjAeFt0gSjIN1S",
+          "fee": 1500
+        }
+      ],
+      "charge": "ch_3UoDrL2KJXGjAeFt0gSjIN1S",
+      "created": 1797649141,
+      "currency": "usd",
+      "enhanced_eligibility_types": [],
+      "evidence": {
+        "access_activity_log": null,
+        "appeal": null,
+        "billing_address": null,
+        "cancellation_policy": null,
+        "cancellation_policy_disclosure": null,
+        "cancellation_rebuttal": null,
+        "customer_communication": null,
+        "customer_email_address": null,
+        "customer_name": null,
+        "customer_purchase_ip": null,
+        "customer_signature": null,
+        "duplicate_charge_documentation": null,
+        "duplicate_charge_explanation": null,
+        "duplicate_charge_id": null,
+        "enhanced_evidence": {},
+        "product_description": null,
+        "receipt": null,
+        "refund_policy": null,
+        "refund_policy_disclosure": null,
+        "refund_refusal_explanation": null,
+        "service_date": null,
+        "service_documentation": null,
+        "shipping_address": null,
+        "shipping_carrier": null,
+        "shipping_date": null,
+        "shipping_documentation": null,
+        "shipping_tracking_number": null,
+        "uncategorized_file": null,
+        "uncategorized_text": null
+      },
+      "evidence_details": {
+        "due_by": 1798415999,
+        "enhanced_eligibility": {},
+        "has_evidence": false,
+        "past_due": false,
+        "submission_count": 0,
+        "submission_method": "not_submitted"
+      },
+      "intended_submission_method": "prefer_manual",
+      "is_charge_refundable": false,
+      "livemode": false,
+      "metadata": {},
+      "payment_intent": "pi_3UoDrL2KJXGjAeFt0w1OxZlO",
+      "payment_method_details": {
+        "card": {
+          "brand": "visa",
+          "case_type": "chargeback",
+          "network": "visa",
+          "network_reason_code": "10.4"
+        },
+        "type": "card"
+      },
+      "reason": "fraudulent",
+      "status": "needs_response"
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 2,
+  "request": {
+    "id": "req_Ulk9wn1gZLeGwv",
+    "idempotency_key": "57bd1770-4f74-46ae-9deb-2f3ed92b3be2"
+  },
+  "type": "charge.dispute.funds_withdrawn"
+}

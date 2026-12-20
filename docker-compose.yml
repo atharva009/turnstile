@@ -1,0 +1,21 @@
+# Local PostgreSQL for running the app by hand. Tests do not use this (they use embedded PostgreSQL).
+# Credentials come from .env (copy .env.example to .env first).
+services:
+  postgres:
+    image: postgres:16.16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
+    environment:
+      POSTGRES_DB: ${TURNSTILE_DB_NAME:?set TURNSTILE_DB_NAME in .env}
+      POSTGRES_USER: ${TURNSTILE_DB_USER:?set TURNSTILE_DB_USER in .env}
+      POSTGRES_PASSWORD: ${TURNSTILE_DB_PASSWORD:?set TURNSTILE_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${TURNSTILE_DB_PORT:?set TURNSTILE_DB_PORT in .env}:5432"
+    volumes:
+      - turnstile-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  turnstile-pgdata:

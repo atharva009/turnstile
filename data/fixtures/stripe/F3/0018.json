@@ -1,0 +1,52 @@
+{
+  "id": "evt_3UoDqe2KJXGjAeFt0KmkTHMM",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1797649102,
+  "data": {
+    "object": {
+      "id": "re_3UoDqe2KJXGjAeFt0kN2Db1b",
+      "object": "refund",
+      "amount": 2000,
+      "application": null,
+      "balance_transaction": "txn_3UoDqe2KJXGjAeFt0bwEMnSb",
+      "charge": "ch_3UoDqe2KJXGjAeFt0HHmHJ7Y",
+      "created": 1797649101,
+      "currency": "usd",
+      "customer": null,
+      "customer_account": null,
+      "destination_details": {
+        "card": {
+          "reference": "744839463438179",
+          "reference_status": "available",
+          "reference_type": "acquirer_reference_number",
+          "type": "refund"
+        },
+        "type": "card"
+      },
+      "metadata": {},
+      "payment_intent": "pi_3UoDqe2KJXGjAeFt0XQxQvOJ",
+      "payment_method": "pm_1UoDqe2KJXGjAeFtBpy04ylA",
+      "reason": null,
+      "receipt_number": null,
+      "source_transfer_reversal": null,
+      "status": "succeeded",
+      "transfer_reversal": null
+    },
+    "previous_attributes": {
+      "destination_details": {
+        "card": {
+          "reference_status": "pending",
+          "reference": null
+        }
+      }
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 2,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "refund.updated"
+}

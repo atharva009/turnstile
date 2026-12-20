@@ -1,0 +1,14 @@
+{
+  "image": "eclipse-temurin:21.0.13_9-jdk-noble@sha256:bc12ebd88ffa6dda0092940e179365b05aef8d813b867f9df5a1f168c9a44feb",
+  "setup": [
+    {"cmd": "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends unzip python3 && python3 --version", "source": "README.md:36"},
+    {"cmd": "useradd --create-home builder && chown -R builder:builder /work", "source": "README.md:37"},
+    {"cmd": "setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder MAVEN_USER_HOME=/work/.mvnhome ./mvnw -B -Dmaven.repo.local=/work/.m2repo verify", "source": "README.md:38"}
+  ],
+  "test": [
+    {"cmd": "setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder MAVEN_USER_HOME=/work/.mvnhome ./mvnw -B -o -Dmaven.repo.local=/work/.m2repo verify", "source": "README.md:39"},
+    {"cmd": "setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder python3 -m unittest discover -s scripts -p 'test_*.py'", "source": "README.md:40"}
+  ],
+  "timeout_seconds": 1800,
+  "network": "setup"
+}

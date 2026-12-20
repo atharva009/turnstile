@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Permutation test of the candidate transition table, flows F1-F5.
+
+Usage (from the repository root):
+    python3.12 scripts/lifecycle/permute.py [--seed N]
+
+For each flow F1-F5 (F6 is untagged and rejected by the resolver before the
+lifecycle; the preflight event is not a flow):
+  - reference = simulation in the captured ARRIVAL order; the result for
+    `created` order (ties broken by arrival) is reported too
+  - E2: all orderings if the flow has <= 7 events, else SAMPLE_SIZE orderings
+    sampled with a fixed seed (random shuffles; a sample may repeat orderings)
+  - exhaustive: all orderings of every flow
+Pass conditions, per ordering: final state == reference final state; 0 held
+events remaining; every delivery is a row present in the table.
+
+Writes docs/evidence/SIMULATION.md and data/transitions/simulation-summary.json
+and prints a summary. Standard library only; Python 3.10+.
+"""
+
+import argparse
+import collections
+import itertools
+import json
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from simulate import (LIFECYCLE_FLOWS, TABLE_PATH, created_order, load_flow_events,  # noqa: E402
+                      load_initial_state, load_table, simulate)
+from statement import load_rows, observed_only_table, row_counts, validation_statement  # noqa: E402
+
+DEFAULT_SEED = 20261219
+E2_EXHAUSTIVE_MAX = 7
+SAMPLE_SIZE = 5000
+MAX_FAILURES_SHOWN = 3
+REPORT_PATH = os.path.join("docs", "evidence", "SIMULATION.md")
+SUMMARY_PATH = os.path.join("data", "transitions", "simulation-summary.json")
+
+
+def check(table, result, reference_final):
+    """List of problems for one simulated ordering (empty means pass)."""
+    problems = []
+    if result.final_state != reference_final:
+        problems.append("final state %s, reference %s" % (result.final_state, reference_final))
+    if result.held:
+        problems.append("%d held remaining: %s" % (
+            len(result.held), ", ".join("#%d %s" % (h.arrival, h.type) for h in result.held)))
+    for d in result.deliveries:
+        if table.get((d.state_before, d.type)) != (d.state_after, d.kind):
+            problems.append("delivery not in table: (%s, %s, %s, %s)" % (
+                d.state_before, d.type, d.state_after, d.kind))
+    return problems
+
+
+def orderings(events, mode, seed):
+    """Yield orderings. mode: 'exhaustive' or 'e2'."""
+    if mode == "exhaustive" or len(events) <= E2_EXHAUSTIVE_MAX:
+        yield from itertools.permutations(events)
+        return
+    rng = random.Random(seed)
+    for _ in range(SAMPLE_SIZE):
+        order = list(events)
+        rng.shuffle(order)
+        yield tuple(order)
+
+
+def run_flow(table, initial, events, mode, seed=DEFAULT_SEED):
+    """Stats for one flow: reference, created-order result, counts, first failures,
+    and per type the number of orderings in which an event of that type was held
+    at least once."""
+    reference = simulate(table, initial, events)
+    by_created = simulate(table, initial, created_order(events))
+    runs = passes = 0
+    failures = []
+    held_once = collections.Counter()
+    for order in orderings(events, mode, seed):
+        runs += 1
+        res = simulate(table, initial, order)
+        types_held = {e.type for e in order if e.event_id in res.ever_held}
+        for t in types_held:
+            held_once[t] += 1
+        problems = check(table, res, reference.final_state)
+        if problems:
+            if len(failures) < MAX_FAILURES_SHOWN:
+                failures.append({"ordering": ["#%d %s" % (e.arrival, e.type) for e in order],
+                                 "problems": problems})
+        else:
+            passes += 1
+    return {
+        "events": len(events),
+        "mode": "all orderings" if mode == "exhaustive" or len(events) <= E2_EXHAUSTIVE_MAX
+                else "%d sampled orderings, seed %d" % (SAMPLE_SIZE, seed),
+        "reference_final": reference.final_state,
+        "reference_held": len(reference.held),
+        "reference_problems": check(table, reference, reference.final_state),
+        "created_final": by_created.final_state,
+        "created_held": len(by_created.held),
+        "created_order": ["#%d" % e.arrival for e in created_order(events)],
+        "orderings_run": runs,
+        "passes": passes,
+        "failures": runs - passes,
+        "first_failures": failures,
+        "held_at_least_once": dict(sorted(held_once.items())),
+    }
+
+
+def run_all(table, initial, seed=DEFAULT_SEED, flows=LIFECYCLE_FLOWS):
+    out = {"seed": seed, "e2": {}, "exhaustive": {}}
+    for flow in flows:
+        events = load_flow_events(flow)
+        out["e2"][flow] = run_flow(table, initial, events, "e2", seed)
+        out["exhaustive"][flow] = run_flow(table, initial, events, "exhaustive", seed)
+    return out
+
+
+def render(summary, command):
+    lines = [
+        "# Simulation",
+        "",
+        "Generated by `scripts/lifecycle/permute.py` against `%s` "
+        "and the fixtures of run `%s`. Command, from the repository root:" % (summary["table"], summary["run_id"]),
+        "",
+        "```sh",
+        command,
+        "```",
+        "",
+        "- Flows: F1-F5. F6 is excluded: it is untagged, so the resolver rejects its events before they "
+        "reach the lifecycle. The preflight event is excluded.",
+        "- Initial state: `%s`." % summary["initial_state"],
+        "- Reference: the captured arrival order. Created order breaks ties by arrival.",
+        "- E2: all orderings for flows with at most %d events, otherwise %d orderings sampled with seed %d "
+        "(random shuffles; a sample may repeat orderings)." % (E2_EXHAUSTIVE_MAX, SAMPLE_SIZE, summary["seed"]),
+        "- Exhaustive: all orderings of every flow.",
+        "- Pass: final state equals the reference final state, 0 held events remain, and every delivery "
+        "is a row of the table.",
+        "",
+        "## Reference and created order",
+        "",
+        "| Flow | Events | Arrival order: final state | Held | Created order | Created order: final state | Held |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for flow, s in summary["e2"].items():
+        lines.append("| %s | %d | `%s` | %d | %s | `%s` | %d |" % (
+            flow, s["events"], s["reference_final"], s["reference_held"], " ".join(s["created_order"]),
+            s["created_final"], s["created_held"]))
+    for label, key in (("E2", "e2"), ("Exhaustive", "exhaustive")):
+        lines += ["", "## %s" % label, "",
+                  "| Flow | Orderings | Run | Passes | Failures |", "|---|---|---|---|---|"]
+        for flow, s in summary[key].items():
+            lines.append("| %s | %s | %d | %d | %d |" % (flow, s["mode"], s["orderings_run"], s["passes"],
+                                                        s["failures"]))
+        for flow, s in summary[key].items():
+            if s["first_failures"]:
+                lines += ["", "First failures, %s %s:" % (label, flow)]
+                for f in s["first_failures"]:
+                    lines.append("- ordering %s: %s" % (", ".join(f["ordering"]), "; ".join(f["problems"])))
+    c = summary["row_counts"]
+    lines += ["", "## Table rows", "",
+              "- Rows: %d (observed %d, inferred %d; of the inferred, %d added by a decision)" % (
+                  c["total"], c["observed"], c["inferred"], c["decision_rows"]),
+              "", "## Observed rows only (exhaustive)", "",
+              "The same exhaustive test with only the rows whose confidence is `observed`.", "",
+              "| Flow | Run | Passes | Failures | Arrival order: final state | Held |", "|---|---|---|---|---|---|"]
+    for flow, s in summary["observed_only"].items():
+        lines.append("| %s | %d | %d | %d | `%s` | %d |" % (flow, s["orderings_run"], s["passes"], s["failures"],
+                                                         s["reference_final"], s["reference_held"]))
+    lines += ["", "## Validation limits", "", summary["statement"]]
+    lines += ["", "## Orderings in which each event type was held at least once (exhaustive)", "",
+              "| Flow | Type | Orderings | Of |", "|---|---|---|---|"]
+    for flow, s in summary["exhaustive"].items():
+        for t, n in s["held_at_least_once"].items():
+            lines.append("| %s | `%s` | %d | %d |" % (flow, t, n, s["orderings_run"]))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Permutation test of the candidate table.")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--table", default=TABLE_PATH)
+    args = parser.parse_args(argv)
+    table = load_table(args.table)
+    initial = load_initial_state()
+    with open(os.path.join("data", "fixtures", "stripe", "sequences.json"), encoding="utf-8") as fh:
+        run_id = json.load(fh)["run_id"]
+    summary = run_all(table, initial, args.seed)
+    rows = load_rows(args.table)
+    counts = row_counts(rows)
+    obs_table = observed_only_table(rows)
+    summary["row_counts"] = counts
+    summary["observed_only"] = {
+        f: {k: v for k, v in run_flow(obs_table, initial, load_flow_events(f), "exhaustive", args.seed).items()
+            if k in ("orderings_run", "passes", "failures", "reference_final", "reference_held")}
+        for f in LIFECYCLE_FLOWS}
+    n_events = sum(s["events"] for s in summary["exhaustive"].values())
+    all_pass = all(s["failures"] == 0 for s in summary["exhaustive"].values())
+    summary["statement"] = validation_statement(
+        n_events, counts,
+        {f: (s["passes"], s["orderings_run"]) for f, s in summary["observed_only"].items()}, all_pass)
+    summary["run_id"] = run_id
+    summary["table"] = args.table.replace(os.sep, "/")
+    summary["initial_state"] = initial
+    command = "python3.12 scripts/lifecycle/permute.py" + (
+        "" if args.seed == DEFAULT_SEED else " --seed %d" % args.seed) + (
+        "" if args.table == TABLE_PATH else " --table %s" % args.table)
+    summary["command"] = command
+    with open(REPORT_PATH, "w", encoding="utf-8") as fh:
+        fh.write(render(summary, command))
+    with open(SUMMARY_PATH, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=2)
+        fh.write("\n")
+    print("seed: %d" % args.seed)
+    for key in ("e2", "exhaustive"):
+        for flow, s in summary[key].items():
+            print("%-10s %s: %-40s run %6d  pass %6d  fail %6d  reference final %s" % (
+                key, flow, s["mode"], s["orderings_run"], s["passes"], s["failures"], s["reference_final"]))
+    print("wrote %s and %s" % (REPORT_PATH, SUMMARY_PATH))
+    total_fail = sum(s["failures"] for k in ("e2", "exhaustive") for s in summary[k].values())
+    return 1 if total_fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
